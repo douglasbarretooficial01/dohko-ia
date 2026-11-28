@@ -31,8 +31,13 @@ ask_secret() { # $1 = pergunta; resposta em REPLY, sem eco
   read -r REPLY || REPLY=""
   stty echo 2>/dev/null || true
   echo ""
+  clean_reply
 }
-ask() { printf "%s" "$1"; read -r REPLY || REPLY=""; }
+ask() { printf "%s" "$1"; read -r REPLY || REPLY=""; clean_reply; }
+# tira espaços, quebras de linha do Windows e os marcadores de "colar" de alguns terminais
+clean_reply() { REPLY=$(printf "%s" "$REPLY" | tr -d ' \t\r\033' | sed 's/\[20[01]~//g'); }
+# mostra só o começo e o tamanho (nunca a chave inteira), para ajudar a achar o erro
+peek() { printf "%s… (%s caracteres)" "$(printf "%s" "$1" | cut -c1-8)" "${#1}"; }
 status_of() { v=$(get_env "$1"); if [ -n "$v" ]; then echo "configurada"; else echo "vazia"; fi; }
 http_code() { curl -s -o /dev/null -w "%{http_code}" -m 15 "$@" || echo "000"; }
 
@@ -49,19 +54,29 @@ ask_secret "   Cole a chave sk-or-... (Enter mantém): "
 if [ -n "$REPLY" ]; then
   code=$(http_code -H "Authorization: Bearer $REPLY" https://openrouter.ai/api/v1/key)
   if [ "$code" = "200" ]; then set_env OPENROUTER_API_KEY "$REPLY"; echo "   ✓ Chave válida e gravada."; changed=1
-  else echo "   ✗ O OpenRouter recusou a chave (HTTP $code). Nada foi gravado."; fi
+  else echo "   ✗ O OpenRouter recusou a chave (HTTP $code). Nada foi gravado. Recebi $(peek "$REPLY")."; fi
 fi
 
 echo ""
 echo "== 2/6 Pagamentos: Stripe (chave atual: $(status_of STRIPE_SECRET_KEY)) =="
 echo "   Em https://dashboard.stripe.com/apikeys. Para testar, use a chave de teste (sk_test_...)."
+echo "   Clique em \"Revelar chave de teste\" antes de copiar (a versão mascarada sk_test_…abcd não funciona)."
 ask_secret "   Cole a chave secreta sk_... (Enter mantém): "
+case "$REPLY" in
+  pk_*) echo "   ✗ Essa é a chave PUBLICÁVEL (pk_). Use a chave SECRETA, que começa com sk_test_ ou sk_live_."; REPLY="" ;;
+  ""|sk_*|rk_*) ;;
+  *) echo "   ✗ Recebi $(peek "$REPLY"), que não parece uma chave do Stripe (começa com sk_test_ ou sk_live_)."; REPLY="" ;;
+esac
 if [ -n "$REPLY" ]; then
   code=$(http_code -u "$REPLY:" https://api.stripe.com/v1/balance)
   if [ "$code" = "200" ]; then
     set_env STRIPE_SECRET_KEY "$REPLY"; changed=1
     case "$REPLY" in sk_live_*) echo "   ✓ Chave de PRODUÇÃO válida e gravada (cobranças reais).";; *) echo "   ✓ Chave de teste válida e gravada.";; esac
-  else echo "   ✗ O Stripe recusou a chave (HTTP $code). Nada foi gravado."; fi
+  else
+    echo "   ✗ O Stripe recusou a chave (HTTP $code). Nada foi gravado."
+    echo "     Recebi $(peek "$REPLY"). Uma chave secreta completa tem uns 100 caracteres;"
+    echo "     se veio bem menos, ela foi copiada mascarada ou pela metade. Rode o configurador de novo."
+  fi
 fi
 
 echo ""
@@ -93,11 +108,30 @@ fi
 
 echo ""
 echo "== 5/6 Login corporativo (Business) — opcional =="
+valid_google() { case "$1" in *.apps.googleusercontent.com) return 0;; *) return 1;; esac; }
+valid_ms() { printf "%s" "$1" | grep -Eqi '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'; }
+g=$(get_env GOOGLE_CLIENT_ID); if [ -n "$g" ] && ! valid_google "$g"; then set_env GOOGLE_CLIENT_ID ""; set_env GOOGLE_CLIENT_SECRET ""; changed=1; echo "   (Apaguei um ID do Google inválido que estava gravado.)"; fi
+m=$(get_env MICROSOFT_CLIENT_ID); if [ -n "$m" ] && ! valid_ms "$m"; then set_env MICROSOFT_CLIENT_ID ""; set_env MICROSOFT_CLIENT_SECRET ""; changed=1; echo "   (Apaguei um ID da Microsoft inválido que estava gravado.)"; fi
 echo "   Google: $(status_of GOOGLE_CLIENT_ID) · Microsoft: $(status_of MICROSOFT_CLIENT_ID). Passo a passo no README."
 ask "   Configurar agora? (s/N): "
 case "$REPLY" in s|S|sim|SIM)
-  ask "   Google: ID do cliente (Enter pula): "; [ -n "$REPLY" ] && { set_env GOOGLE_CLIENT_ID "$REPLY"; ask_secret "   Google: segredo do cliente: "; set_env GOOGLE_CLIENT_SECRET "$REPLY"; changed=1; }
-  ask "   Microsoft: ID do aplicativo (Enter pula): "; [ -n "$REPLY" ] && { set_env MICROSOFT_CLIENT_ID "$REPLY"; ask_secret "   Microsoft: segredo do cliente: "; set_env MICROSOFT_CLIENT_SECRET "$REPLY"; changed=1; }
+  echo "   Só faça isto se já criou as credenciais no Google Cloud / Azure (README, seção Login corporativo)."
+  ask "   Google: ID do cliente (termina em .apps.googleusercontent.com; Enter pula): "
+  if [ -n "$REPLY" ]; then
+    if valid_google "$REPLY"; then
+      gid="$REPLY"; ask_secret "   Google: segredo do cliente: "
+      if [ -n "$REPLY" ]; then set_env GOOGLE_CLIENT_ID "$gid"; set_env GOOGLE_CLIENT_SECRET "$REPLY"; changed=1; echo "   ✓ Google gravado."
+      else echo "   ✗ Sem o segredo, nada foi gravado."; fi
+    else echo "   ✗ Isso não é um ID do Google (termina em .apps.googleusercontent.com). Nada foi gravado."; fi
+  fi
+  ask "   Microsoft: ID do aplicativo (formato 1234abcd-…; Enter pula): "
+  if [ -n "$REPLY" ]; then
+    if valid_ms "$REPLY"; then
+      mid="$REPLY"; ask_secret "   Microsoft: segredo do cliente: "
+      if [ -n "$REPLY" ]; then set_env MICROSOFT_CLIENT_ID "$mid"; set_env MICROSOFT_CLIENT_SECRET "$REPLY"; changed=1; echo "   ✓ Microsoft gravado."
+      else echo "   ✗ Sem o segredo, nada foi gravado."; fi
+    else echo "   ✗ Isso não é um ID de aplicativo da Microsoft (formato 1234abcd-12ab-…). Nada foi gravado."; fi
+  fi
   ;;
 esac
 
