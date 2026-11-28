@@ -13,6 +13,7 @@ import { DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
 import { MockProvider, OpenRouterProvider } from "./llm/provider.js";
 import { ResendMailer } from "./mail.js";
 import { ssoProvidersFromEnv } from "./routes/sso.js";
+import { buildConfigStatus } from "./config-status.js";
 
 CONFIG.usdToBrl = env.USD_TO_BRL;
 
@@ -41,6 +42,18 @@ const app = buildApp({
   secureCookies: env.APP_URL.startsWith("https://"),
   adminEmails: env.ADMIN_EMAILS.split(","),
   ssoProviders: ssoProvidersFromEnv(env),
+  configStatus: () =>
+    buildConfigStatus({
+      nodeEnv: env.NODE_ENV,
+      appUrl: env.APP_URL,
+      providerName: provider.name,
+      stripeSecretKey: env.STRIPE_SECRET_KEY,
+      stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+      resendApiKey: env.RESEND_API_KEY,
+      mailFrom: env.MAIL_FROM,
+      ssoProviders: ssoProvidersFromEnv(env).map((p) => p.label),
+      adminEmails: env.ADMIN_EMAILS.split(",").map((e) => e.trim()).filter(Boolean),
+    }),
   mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, env.MAIL_FROM) : undefined,
   webDir: join(dirname(fileURLToPath(import.meta.url)), "../web/dist"),
 });

@@ -17,6 +17,7 @@ import type { LLMProvider } from "./llm/provider.js";
 import { userRoutes } from "./routes/user.js";
 import type { Mailer } from "./mail.js";
 import type { SsoProviderConfig } from "./routes/sso.js";
+import type { StatusItem } from "./config-status.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -42,6 +43,7 @@ export interface AppDeps {
   adminEmails?: string[];
   mailer?: Mailer;
   ssoProviders?: SsoProviderConfig[];
+  configStatus?: () => StatusItem[];
 }
 
 /** Rotas internas (agentes/serviços da Dohko) — exigem x-api-key. */
@@ -219,6 +221,7 @@ export function buildApp(d: AppDeps) {
       mailer: d.mailer,
       appUrl: d.appUrl,
       ssoProviders: d.ssoProviders,
+      configStatus: d.configStatus,
     });
   });
 

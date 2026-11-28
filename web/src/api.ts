@@ -219,6 +219,8 @@ export const api = {
     req<{ model: { id: string; label: string }; reason: string; expected: number }>("POST", "/api/estimate", { conversationId, content, model, attachmentIds }),
   publish: (id: string) => req<{ slug: string; url: string; version: number }>("POST", `/api/conversations/${id}/publish`),
   unpublish: (id: string) => req("DELETE", `/api/conversations/${id}/publish`),
+  adminStatus: () =>
+    req<{ readyToSell: boolean; items: { key: string; label: string; ok: boolean; required: boolean; detail: string; howTo?: string }[] }>("GET", "/api/admin/status"),
   adminStats: (days: number) => req<AdminStats>("GET", `/api/admin/stats?days=${days}`),
   upload: async (file: File): Promise<UploadedFile> => {
     const fd = new FormData();

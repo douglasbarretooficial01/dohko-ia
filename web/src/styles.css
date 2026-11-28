@@ -353,3 +353,16 @@ a { color: var(--gold-2); }
 .sso-box p { margin: 0; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
 .check input { margin-top: 3px; accent-color: var(--gold); }
+
+/* ---------- status da configuração ---------- */
+.status-card { border-color: #f5b30155; overflow: visible; }
+.status-row code { white-space: pre-wrap; word-break: break-word; }
+.status-card.ready { border-color: #4ade8055; }
+.status-list { display: grid; gap: 2px; }
+.status-row { display: grid; grid-template-columns: 26px 1fr; gap: 8px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.status-row:last-child { border-bottom: 0; }
+.status-icon { font-weight: 700; text-align: center; }
+.status-row.ok .status-icon { color: #4ade80; }
+.status-row.missing .status-icon { color: var(--danger); }
+.status-row.optional .status-icon { color: var(--muted); }
+.status-row .how { margin-top: 3px; color: var(--gold-2); font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }

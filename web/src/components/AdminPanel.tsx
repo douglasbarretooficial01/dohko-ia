@@ -8,6 +8,10 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
   const [days, setDays] = useState(30);
   const [s, setS] = useState<AdminStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Awaited<ReturnType<typeof api.adminStatus>> | null>(null);
+  useEffect(() => {
+    api.adminStatus().then(setStatus).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setS(null);
@@ -32,6 +36,23 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
         <div className="center muted">Carregando…</div>
       ) : (
         <div className="admin-body">
+          {status && (
+            <section className={`admin-card status-card ${status.readyToSell ? "ready" : ""}`}>
+              <h3>{status.readyToSell ? "✅ Pronto para vender" : "⚙️ Status da configuração: falta pouco para vender"}</h3>
+              <div className="status-list">
+                {status.items.map((i) => (
+                  <div key={i.key} className={`status-row ${i.ok ? "ok" : i.required ? "missing" : "optional"}`}>
+                    <span className="status-icon">{i.ok ? "✓" : i.required ? "✗" : "○"}</span>
+                    <div>
+                      <strong>{i.label}</strong> {!i.required && !i.ok && <span className="tag">opcional</span>}
+                      <div className="muted small">{i.detail}</div>
+                      {!i.ok && i.howTo && <div className="small how">{i.howTo}</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <div className="kpis">
             <Kpi label="Receita nominal" value={brl(s.totals.revenueNominalBRL)} hint={`${fmt(s.totals.credits)} créditos × ${brl(s.creditValueBRL)}`} />
             <Kpi label="Custo real de IA" value={brl(s.totals.costBRL)} hint="o que os provedores cobraram" />

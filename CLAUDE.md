@@ -15,6 +15,8 @@ npm run dev                                 # API com hot reload (com `docker co
 npm run dev:web                             # front em :5173, repassa /api para :3000
 npm run typecheck && (cd web && npx tsc --noEmit)
 npm run check:models                        # confere o catálogo contra a lista pública do OpenRouter (IDs, preços, imagem)
+sh scripts/configurar.sh                    # pergunta, testa e grava as chaves no .env (OpenRouter, Stripe, Resend, SSO, admins)
+sudo sh scripts/instalar-vps.sh <domínio> <email>   # instalação na VPS (para se 80/443 estiverem ocupadas; não ativa firewall)
 npm run check:pricing                       # confere se a tabela continua ≥15% abaixo da Lovable no câmbio do dia (PTAX)
 TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test   # criar antes: docker compose exec db createdb -U dohko dohko_test
 ```
@@ -38,6 +40,7 @@ src/
   llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter + mock), prompts.ts
   billing/stripe.ts    checkout, recarga, webhooks
   uploads.ts           extração de PDF/DOCX/XLSX/CSV/texto e imagens
+  config-status.ts     checklist "pronto para vender" (GET /api/admin/status, nunca devolve valores de chaves)
   mail.ts              e-mail transacional (Resend) ou log em desenvolvimento
   jobs.ts              expiração de créditos e reservas órfãs (15 min)
 migrations/            SQL numerado, aplicado ao subir (com pg_advisory_lock)

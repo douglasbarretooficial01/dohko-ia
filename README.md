@@ -108,7 +108,15 @@ TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test
 
 ---
 
-## 2. Stripe (pagamentos)
+## 2. Chaves (IA, pagamentos, e-mail, login corporativo)
+
+O jeito mais fácil é o configurador, que pergunta cada chave, testa na hora e grava no `.env` (sem mostrar o que você digita):
+
+```bash
+sh scripts/configurar.sh
+```
+
+O **📊 Painel → Status da configuração** mostra o que falta para vender. Detalhes do Stripe:
 
 1. Coloque a chave `sk_test_…` em `STRIPE_SECRET_KEY`. Não precisa cadastrar produtos nem preços: o checkout monta o preço em R$ a partir da tabela.
 2. No Mac, encaminhe os webhooks com o [Stripe CLI](https://docs.stripe.com/stripe-cli):
@@ -123,43 +131,24 @@ TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test
 
 ## 3. Subir na VPS
 
-Recomendado: Ubuntu 24.04 com 2 GB de RAM ou mais e um domínio (por exemplo `ia.dohko.com.br`) apontando para o IP da VPS.
+Use uma VPS **só para a Dohko IA** (Ubuntu 24.04, 2 GB de RAM ou mais) e aponte um domínio (registro A, por exemplo `ia.dohko.com.br`) para o IP dela. Depois, na VPS:
 
 ```bash
-curl -fsSL https://get.docker.com | sh
-git clone https://github.com/douglasbarretooficial01/dohko-ia.git && cd dohko-ia
-cp .env.example .env
+curl -fsSL https://raw.githubusercontent.com/douglasbarretooficial01/dohko-ia/main/scripts/instalar-vps.sh -o instalar-vps.sh
+sudo sh instalar-vps.sh ia.dohko.com.br voce@dohko.com.br
 ```
 
-No `.env` da VPS, defina:
+O instalador confere o domínio, instala o Docker, baixa o código em `/opt/dohko-ia`, gera o `.env` de produção com segredos novos, sobe banco + API + Caddy (HTTPS automático) e agenda o backup diário em `/var/backups/dohko` (14 dias). Ele **para sem mexer em nada** se as portas 80/443 já estiverem em uso por outro sistema, e só libera portas no firewall se o `ufw` já estiver ativo.
 
-| Variável | Valor |
-| :- | :- |
-| `NODE_ENV` | `production` |
-| `POSTGRES_PASSWORD` | uma senha forte (`openssl rand -hex 24`) |
-| `API_KEY` e `SESSION_SECRET` | chaves novas (`openssl rand -hex 32`) |
-| `APP_URL` | `https://ia.dohko.com.br` |
-| `DOMAIN` | `ia.dohko.com.br` |
-| `OPENROUTER_API_KEY` | sua chave |
-| `ADMIN_EMAILS` | e-mails com acesso ao painel |
-| `RESEND_API_KEY` e `MAIL_FROM` | envio dos e-mails de redefinição de senha |
-| `GOOGLE_*` e `MICROSOFT_*` | login corporativo (opcional) |
-| `STRIPE_*` | chaves **live** e o segredo do endpoint `https://ia.dohko.com.br/webhooks/stripe` (eventos `invoice.paid`, `checkout.session.completed`, `customer.subscription.deleted`) |
+Em seguida, configure as chaves de produção (OpenRouter, Stripe **live**, Resend, login corporativo):
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
-ufw allow 22,80,443/tcp && ufw enable
+cd /opt/dohko-ia && sh scripts/configurar.sh
 ```
 
-O Caddy emite o HTTPS sozinho. O banco e a API ficam presos ao `127.0.0.1`, e só as portas 80 e 443 ficam públicas.
+No Stripe, crie o webhook `https://ia.dohko.com.br/webhooks/stripe` (eventos `invoice.paid`, `checkout.session.completed`, `customer.subscription.deleted`). Confira tudo em **📊 Painel → Status da configuração**.
 
-**Atualizar:** `git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
-
-**Backup diário** (crontab):
-
-```
-0 3 * * * cd /root/dohko-ia && docker compose exec -T db pg_dump -U dohko dohko | gzip > /root/backups/dohko-$(date +\%F).sql.gz
-```
+**Atualizar:** `cd /opt/dohko-ia && git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`
 
 ---
 

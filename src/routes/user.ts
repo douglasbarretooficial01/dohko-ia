@@ -19,6 +19,7 @@ import { attachmentBlock, extract, slugify, UploadError } from "../uploads.js";
 import { expertRoutes, expertSystemPrompt, loadExpertContext } from "./experts.js";
 import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
 import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
+import type { StatusItem } from "../config-status.js";
 import { routeTier } from "../llm/router.js";
 
 declare module "fastify" {
@@ -40,6 +41,7 @@ export interface UserRoutesDeps {
   mailer?: Mailer;
   appUrl?: string;
   ssoProviders?: SsoProviderConfig[];
+  configStatus?: () => StatusItem[];
 }
 
 /** Créditos que a pessoa usou no mês corrente (horário de Brasília). */
@@ -662,6 +664,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   });
 
   // ---------- Painel de administração ----------
+
+  app.get("/api/admin/status", async (req) => {
+    const u = await pool.query("select email from users where id = $1", [req.session!.uid]);
+    if (!u.rowCount || !isAdmin(u.rows[0].email)) throw err(403, "SOMENTE_ADMIN");
+    const items = d.configStatus?.() ?? [];
+    return { items, readyToSell: items.filter((i) => i.required).every((i) => i.ok) };
+  });
 
   app.get("/api/admin/stats", async (req) => {
     const u = await pool.query("select email from users where id = $1", [req.session!.uid]);
