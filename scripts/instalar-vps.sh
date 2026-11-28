@@ -17,6 +17,10 @@ REPO="${DOHKO_REPO:-https://github.com/douglasbarretooficial01/dohko-ia.git}"
 say() { printf "\n\033[1m%s\033[0m\n" "$*"; }
 die() { printf "\n✗ %s\n" "$*" >&2; exit 1; }
 
+if [ "$(uname)" != "Linux" ]; then
+  die "Este instalador roda NA VPS, não no Mac. Primeiro entre nela: ssh root@<IP da VPS> (o IP vem no painel do provedor)."
+fi
+case "$DOMAIN" in *seudominio*|*suaempresa*) die "Troque ia.seudominio.com.br pelo seu domínio de verdade.";; esac
 [ "$(id -u)" = "0" ] || die "Rode como root: sudo sh instalar-vps.sh <domínio> <seu-email>"
 [ -n "$DOMAIN" ] || die "Informe o domínio. Exemplo: sudo sh instalar-vps.sh ia.suaempresa.com.br voce@suaempresa.com.br"
 case "$DOMAIN" in http*|*/*) die "Informe só o domínio, sem http:// nem barras (ex.: ia.suaempresa.com.br).";; esac
