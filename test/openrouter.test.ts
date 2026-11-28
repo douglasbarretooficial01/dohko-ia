@@ -51,6 +51,14 @@ describe("OpenRouterProvider", () => {
     expect(lastBody).toMatchObject({ model: "anthropic/claude-sonnet-4.5", stream: true, usage: { include: true }, max_tokens: 100 });
   });
 
+  it("privacidade reforçada manda o bloco provider (sem coleta e retenção zero); sem ela, não manda", async () => {
+    mode = "ok";
+    await p().stream({ model: "x", messages: [{ role: "user", content: "oi" }], privacy: true }, () => {});
+    expect(lastBody.provider).toEqual({ data_collection: "deny", zdr: true });
+    await p().stream({ model: "x", messages: [{ role: "user", content: "oi" }] }, () => {});
+    expect(lastBody.provider).toBeUndefined();
+  });
+
   it("erro HTTP vira ProviderError com status", async () => {
     mode = "error";
     await expect(p().stream({ model: "x", messages: [] }, () => {})).rejects.toMatchObject({ status: 402 });

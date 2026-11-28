@@ -12,7 +12,8 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
   const [plans, setPlans] = useState<Plan[]>([]);
   const current = me.workspace.plan;
   const [interval, setInterval] = useState<"month" | "year">(current?.interval ?? "month");
-  const [tier, setTier] = useState<number>(current?.tierCredits || 100);
+  const [tierPro, setTierPro] = useState<number>(current?.tier === "pro" ? current.tierCredits : 100);
+  const [tierBiz, setTierBiz] = useState<number>(current?.tier === "business" ? current.tierCredits : 100);
   const [busy, setBusy] = useState<string | null>(null);
   const [topup, setTopup] = useState(100);
   const isOwner = me.role === "owner";
@@ -26,11 +27,13 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
   }, [onClose]);
 
   const tiers = useMemo(() => [...new Set(plans.map((p) => p.tierCredits))].sort((a, b) => a - b), [plans]);
-  const selected = plans.find((p) => p.tierCredits === tier && p.interval === interval);
-  const monthlyTwin = plans.find((p) => p.tierCredits === tier && p.interval === "month");
-  const perMonth = selected ? (interval === "year" ? selected.priceBRL / 12 : selected.priceBRL) : 0;
-  const saving = selected && monthlyTwin && interval === "year" ? monthlyTwin.priceBRL * 12 - selected.priceBRL : 0;
-  const isCurrent = selected?.id === me.workspace.planId;
+  const pick = (line: "pro" | "business", t: number) => {
+    const selected = plans.find((p) => p.tier === line && p.tierCredits === t && p.interval === interval);
+    const monthlyTwin = plans.find((p) => p.tier === line && p.tierCredits === t && p.interval === "month");
+    const perMonth = selected ? (interval === "year" ? selected.priceBRL / 12 : selected.priceBRL) : 0;
+    const saving = selected && monthlyTwin && interval === "year" ? monthlyTwin.priceBRL * 12 - selected.priceBRL : 0;
+    return { selected, perMonth, saving, isCurrent: selected?.id === me.workspace.planId };
+  };
 
   const go = async (key: string, fn: () => Promise<{ url?: string } | unknown>) => {
     setBusy(key);
@@ -69,7 +72,7 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
           </div>
         </div>
 
-        <div className="plans two">
+        <div className="plans three">
           <div className="plan">
             <h3>Grátis</h3>
             <div className="price">R$ 0<span className="muted small">/mês</span></div>
@@ -82,45 +85,60 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
             <button className="btn ghost block" disabled>{me.workspace.planId === "free" ? "Plano atual" : "Incluído"}</button>
           </div>
 
-          <div className="plan featured">
-            <h3>Pro</h3>
-            <label className="tier-select">
-              <span className="muted small">Créditos por mês</span>
-              <select value={tier} onChange={(e) => setTier(Number(e.target.value))}>
-                {tiers.map((t) => <option key={t} value={t}>{fmt(t, 0)} créditos</option>)}
-              </select>
-            </label>
-            {selected && (
-              <>
-                <div className="price">
-                  {brl(perMonth)}
-                  <span className="muted small">/mês</span>
-                </div>
-                <div className="muted small">
-                  {interval === "year" ? (
-                    <>Cobrado {brl(selected.priceBRL)} por ano · economia de {brl(saving)}</>
-                  ) : (
-                    <>Cobrado mensalmente</>
-                  )}
-                </div>
-                <div className="muted small">{brl(perMonth / selected.monthlyCredits)} por crédito · {fmt(selected.monthlyCredits, 0)} créditos todo mês</div>
-                <ul className="plan-feats">
-                  <li>Tudo do Grátis, mais os créditos do plano</li>
-                  <li>Créditos acumulam por 2 meses</li>
-                  <li>Recarga avulsa quando precisar</li>
-                  <li>Troque de degrau quando quiser</li>
-                </ul>
-                <button
-                  className="btn gold block"
-                  disabled={isCurrent || busy !== null || !isOwner}
-                  onClick={() => go(selected.id, () => (subscribed ? api.changePlan(selected.id) : api.checkout(selected.id)))}
-                >
-                  {isCurrent ? "Plano atual" : busy === selected.id ? "Abrindo…" : subscribed ? "Trocar para este plano" : "Assinar"}
-                </button>
-                {subscribed && !isCurrent && <span className="muted small">A diferença é cobrada de forma proporcional na hora.</span>}
-              </>
-            )}
-          </div>
+          {(["pro", "business"] as const).map((line) => {
+            const t = line === "pro" ? tierPro : tierBiz;
+            const setT = line === "pro" ? setTierPro : setTierBiz;
+            const { selected, perMonth, saving, isCurrent } = pick(line, t);
+            return (
+              <div key={line} className={`plan ${line === "pro" ? "featured" : "business"}`}>
+                <h3>{line === "pro" ? "Pro" : "Business"}</h3>
+                <label className="tier-select">
+                  <span className="muted small">Créditos por mês</span>
+                  <select value={t} onChange={(e) => setT(Number(e.target.value))}>
+                    {tiers.map((x) => <option key={x} value={x}>{fmt(x, 0)} créditos</option>)}
+                  </select>
+                </label>
+                {selected && (
+                  <>
+                    <div className="price">
+                      {brl(perMonth)}
+                      <span className="muted small">/mês</span>
+                    </div>
+                    <div className="muted small">
+                      {interval === "year" ? <>Cobrado {brl(selected.priceBRL)} por ano · economia de {brl(saving)}</> : <>Cobrado mensalmente</>}
+                    </div>
+                    <div className="muted small">{brl(perMonth / selected.monthlyCredits)} por crédito · {fmt(selected.monthlyCredits, 0)} créditos todo mês</div>
+                    <ul className="plan-feats">
+                      {line === "pro" ? (
+                        <>
+                          <li>Tudo do Grátis, mais os créditos do plano</li>
+                          <li>Créditos acumulam por 2 meses</li>
+                          <li>Recarga avulsa quando precisar</li>
+                          <li>Troque de degrau quando quiser</li>
+                        </>
+                      ) : (
+                        <>
+                          <li>Tudo do Pro</li>
+                          <li>🔒 Privacidade reforçada: só provedores de IA que não guardam nem treinam com seus dados</li>
+                          <li>Login corporativo com Google Workspace ou Microsoft 365</li>
+                          <li>Limite de créditos por pessoa</li>
+                          <li>Histórico de auditoria da equipe</li>
+                        </>
+                      )}
+                    </ul>
+                    <button
+                      className={`btn block ${line === "pro" ? "gold" : "primary"}`}
+                      disabled={isCurrent || busy !== null || !isOwner}
+                      onClick={() => go(selected.id, () => (subscribed ? api.changePlan(selected.id) : api.checkout(selected.id)))}
+                    >
+                      {isCurrent ? "Plano atual" : busy === selected.id ? "Abrindo…" : subscribed ? "Trocar para este plano" : "Assinar"}
+                    </button>
+                    {subscribed && !isCurrent && <span className="muted small">A diferença é cobrada de forma proporcional na hora.</span>}
+                  </>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {me.workspace.planId !== "free" && isOwner && current?.topupPriceBRL && (

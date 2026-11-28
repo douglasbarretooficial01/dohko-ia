@@ -5,6 +5,7 @@ import { z } from "zod";
 import { EXPERT_TEMPLATES } from "../llm/expert-templates.js";
 import type { ModelCatalog } from "../llm/models.js";
 import { attachmentBlock, extract, UploadError } from "../uploads.js";
+import { audit } from "../audit.js";
 
 /** Limite de texto da base de conhecimento enviada ao modelo (~37 mil tokens). */
 export const KNOWLEDGE_MAX_CHARS = 150_000;
@@ -95,6 +96,7 @@ export async function expertRoutes(app: FastifyInstance, d: { pool: pg.Pool; cat
       "insert into experts (id, workspace_id, created_by, name, emoji, description, instructions, model) values ($1,$2,$3,$4,$5,$6,$7,$8)",
       [id, req.session!.wid, req.session!.uid, b.name, b.emoji, b.description, b.instructions, b.model],
     );
+    await audit(pool, req.session!.wid, req.session!.uid, "expert.create", b.name);
     return reply.code(201).send({ id, ...b });
   });
 
@@ -130,13 +132,15 @@ export async function expertRoutes(app: FastifyInstance, d: { pool: pg.Pool; cat
       b.instructions,
       b.model,
     ]);
+    await audit(pool, req.session!.wid, req.session!.uid, "expert.update", b.name);
     return { ok: true };
   });
 
   app.delete("/api/experts/:id", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
-    await load(req, id, true);
+    const e = await load(req, id, true);
     await pool.query("delete from experts where id = $1", [id]);
+    await audit(pool, req.session!.wid, req.session!.uid, "expert.delete", e.name);
     return { ok: true };
   });
 
@@ -165,13 +169,15 @@ export async function expertRoutes(app: FastifyInstance, d: { pool: pg.Pool; cat
       [fid, req.session!.wid, req.session!.uid, id, file.filename.slice(0, 200), ex.mime, buf.length, ex.text, ex.truncated],
     );
     await pool.query("update experts set updated_at = now() where id = $1", [id]);
+    await audit(pool, req.session!.wid, req.session!.uid, "expert.file_add", file.filename.slice(0, 200), { expert: id });
     return reply.code(201).send({ id: fid, name: file.filename, chars: ex.text?.length ?? 0, truncated: ex.truncated });
   });
 
   app.delete("/api/experts/:id/files/:fileId", async (req) => {
     const { id, fileId } = z.object({ id: z.string(), fileId: z.string() }).parse(req.params);
     await load(req, id, true);
-    await pool.query("delete from attachments where id = $1 and expert_id = $2", [fileId, id]);
+    const f = await pool.query("delete from attachments where id = $1 and expert_id = $2 returning name", [fileId, id]);
+    if (f.rowCount) await audit(pool, req.session!.wid, req.session!.uid, "expert.file_remove", f.rows[0].name, { expert: id });
     return { ok: true };
   });
 }

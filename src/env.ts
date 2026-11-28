@@ -19,6 +19,11 @@ const schema = z.object({
   /** E-mail (Resend). Vazio = os e-mails aparecem no log da API. */
   RESEND_API_KEY: z.string().default(""),
   MAIL_FROM: z.string().default("Dohko IA <nao-responda@dohkotechnology.com.br>"),
+  /** Login corporativo (opcional). Redirect URI a cadastrar: {APP_URL}/api/auth/sso/google/callback e .../microsoft/callback */
+  GOOGLE_CLIENT_ID: z.string().default(""),
+  GOOGLE_CLIENT_SECRET: z.string().default(""),
+  MICROSOFT_CLIENT_ID: z.string().default(""),
+  MICROSOFT_CLIENT_SECRET: z.string().default(""),
   /** E-mails com acesso ao painel de administração, separados por vírgula. */
   ADMIN_EMAILS: z.string().default(""),
   /** Opcional: catálogo de modelos em JSON (sobrescreve o padrão de src/llm/models.ts). */

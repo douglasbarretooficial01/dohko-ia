@@ -28,6 +28,8 @@ export interface StreamOptions {
   messages: ChatMsg[];
   maxTokens?: number;
   signal?: AbortSignal;
+  /** Privacidade reforçada (Business): só provedores que não guardam nem treinam com os dados. */
+  privacy?: boolean;
 }
 
 export interface LLMProvider {
@@ -69,6 +71,7 @@ export class OpenRouterProvider implements LLMProvider {
         stream: true,
         max_tokens: opts.maxTokens,
         usage: { include: true },
+        ...(opts.privacy ? { provider: { data_collection: "deny", zdr: true } } : {}),
       }),
     });
     if (!res.ok || !res.body) {

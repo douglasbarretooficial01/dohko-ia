@@ -13,9 +13,12 @@ import type { ModelCatalog } from "../llm/models.js";
 import { BUILDER_SYSTEM, CHAT_SYSTEM, extractHtml, stripHtmlBlock } from "../llm/prompts.js";
 import { approxInputTokens, approxTokens, type ChatMsg, type ContentPart, type LLMProvider } from "../llm/provider.js";
 import { CONFIG } from "../credits/config.js";
+import { isBusinessPlan } from "../credits/plans.js";
+import { audit } from "../audit.js";
 import { attachmentBlock, extract, slugify, UploadError } from "../uploads.js";
 import { expertRoutes, expertSystemPrompt, loadExpertContext } from "./experts.js";
 import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
+import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
 import { routeTier } from "../llm/router.js";
 
 declare module "fastify" {
@@ -36,7 +39,13 @@ export interface UserRoutesDeps {
   adminEmails?: string[];
   mailer?: Mailer;
   appUrl?: string;
+  ssoProviders?: SsoProviderConfig[];
 }
+
+/** Créditos que a pessoa usou no mês corrente (horário de Brasília). */
+export const MONTH_USAGE_SQL = `select coalesce(sum(credits), 0) as used from action_usage
+  where workspace_id = $1 and user_id = $2
+    and created_at >= date_trunc('month', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
 
 const RESET_TTL_MIN = 60;
 const RESET_MAX_PER_HOUR = 3;
@@ -65,6 +74,10 @@ const err = (statusCode: number, message: string) => Object.assign(new Error(mes
 
 export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   const { pool, engine, catalog } = d;
+  const requireBusiness = async (wid: string) => {
+    const r = await pool.query("select plan_id from workspaces where id = $1", [wid]);
+    if (!isBusinessPlan(r.rows[0]?.plan_id)) throw err(403, "RECURSO_DO_BUSINESS");
+  };
   const admins = new Set((d.adminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
   const isAdmin = (email: string) => admins.has(email.toLowerCase());
 
@@ -79,7 +92,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
   // Tudo em /api exige sessão, exceto cadastro e login
   app.addHook("preHandler", async (req) => {
-    if (["/api/auth/signup", "/api/auth/login", "/api/auth/forgot", "/api/auth/reset"].some((p) => req.url.startsWith(p))) return;
+    if (["/api/auth/signup", "/api/auth/login", "/api/auth/forgot", "/api/auth/reset", "/api/auth/sso/"].some((p) => req.url.startsWith(p))) return;
     if (req.method === "GET" && req.url.startsWith("/api/invites/")) return;
     const s = verifySession(req.cookies[COOKIE], d.sessionSecret);
     if (!s) throw err(401, "SESSAO_INVALIDA");
@@ -115,7 +128,14 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       role: ws.rows.find((w) => w.id === wid)?.role ?? "member",
       user: { id: x.id, name: x.name, email: x.email },
       isAdmin: isAdmin(x.email),
-      workspace: { id: x.wid, name: x.wname, planId: x.plan_id, plan: PLANS[x.plan_id], hasSubscription: !!x.stripe_subscription_id },
+      workspace: {
+        id: x.wid,
+        name: x.wname,
+        planId: x.plan_id,
+        plan: PLANS[x.plan_id],
+        hasSubscription: !!x.stripe_subscription_id,
+        isBusiness: isBusinessPlan(x.plan_id),
+      },
       balance: await engine.balance(wid),
     };
   };
@@ -134,6 +154,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       .parse(req.body);
     const exists = await pool.query("select 1 from users where email = $1", [b.email]);
     if (exists.rowCount) throw err(409, "EMAIL_JA_CADASTRADO");
+    if (await ssoRequiredFor(pool, b.email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
     if (b.inviteToken) await checkInvite(pool, b.inviteToken); // erro claro antes de criar a conta
     const uid = `usr_${randomUUID()}`;
     let wid = `ws_${randomUUID()}`;
@@ -166,6 +187,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       [b.email],
     );
     if (!r.rowCount || !(await verifyPassword(b.password, r.rows[0].password_hash))) throw err(401, "EMAIL_OU_SENHA_INVALIDOS");
+    if (await ssoRequiredFor(pool, b.email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
     const wid = b.inviteToken ? await acceptInvite(pool, b.inviteToken, r.rows[0].id) : r.rows[0].workspace_id;
     setSession(reply, r.rows[0].id, wid);
     return me(r.rows[0].id, wid);
@@ -179,7 +201,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.post("/api/auth/forgot", async (req) => {
     const { email } = z.object({ email: z.string().trim().toLowerCase().email() }).parse(req.body);
     const u = await pool.query("select id, name, email from users where email = $1", [email]);
-    if (u.rowCount) {
+    if (u.rowCount && !(await ssoRequiredFor(pool, email))) {
       const user = u.rows[0];
       const recent = await pool.query("select count(*)::int as n from password_resets where user_id = $1 and created_at > now() - interval '1 hour'", [user.id]);
       if (recent.rows[0].n < RESET_MAX_PER_HOUR) {
@@ -440,6 +462,20 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     const turn = await buildTurn(conv, b.content, b.model, attachments);
     const model = catalog.get(turn.modelId)!;
     const actionId = `act_${randomUUID()}`;
+    const ws = await pool.query(
+      "select w.plan_id, m.monthly_credit_limit from workspaces w join memberships m on m.workspace_id = w.id where w.id = $1 and m.user_id = $2",
+      [wid, req.session!.uid],
+    );
+    const business = isBusinessPlan(ws.rows[0]?.plan_id);
+
+    // Business: limite mensal de créditos por pessoa, definido pelo dono
+    const limit = business ? (ws.rows[0].monthly_credit_limit as number | null) : null;
+    if (limit != null) {
+      const used = Number((await pool.query(MONTH_USAGE_SQL, [wid, req.session!.uid])).rows[0].used);
+      if (used + turn.expected > limit) {
+        return reply.code(402).send({ error: "LIMITE_DO_MEMBRO", limit, used: Math.round(used * 100) / 100, needed: turn.expected });
+      }
+    }
 
     // 1. reserva antes de chamar o modelo (402 se faltar saldo)
     await engine.grantDaily(wid);
@@ -480,14 +516,14 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       if (!res.writableEnded) abort.abort();
     });
 
-    send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: turn.reason, expected: turn.expected });
+    send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: turn.reason, expected: turn.expected, privacy: business });
 
     let output = "";
     let usage: { inputTokens: number; outputTokens: number; costUSD?: number } | null = null;
     let failure: unknown = null;
     try {
       usage = await d.provider.stream(
-        { model: model.providerModel, messages: turn.messages, maxTokens: LIMITS[turn.kind].maxTokens, signal: abort.signal },
+        { model: model.providerModel, messages: turn.messages, maxTokens: LIMITS[turn.kind].maxTokens, signal: abort.signal, privacy: business },
         (t) => {
           output += t;
           send("delta", { t });
@@ -532,9 +568,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,$5)", [msgId, id, stored, model.id, settle.charged]);
       await pool.query("update conversations set updated_at = now() where id = $1", [id]);
       await pool.query(
-        `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff)
-         values ($1,$2,$3,$4,$5,$6,0,$7,$8,$9) on conflict do nothing`,
-        [actionId, wid, turn.kind, `${turn.kind}:${model.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), settle.charged, settle.writeoff],
+        `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+         values ($1,$2,$3,$4,$5,$6,0,$7,$8,$9,$10) on conflict do nothing`,
+        [actionId, wid, turn.kind, `${turn.kind}:${model.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), settle.charged, settle.writeoff, req.session!.uid],
       );
 
       send("done", {
@@ -598,14 +634,31 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       "update conversations set published_slug = $2, published_html = artifact_html, published_version = artifact_version, published_at = now() where id = $1",
       [id, slug],
     );
+    await audit(pool, req.session!.wid, req.session!.uid, c.published_slug ? "app.republish" : "app.publish", c.title, { slug, version: c.artifact_version });
     return { slug, url: `/p/${slug}`, version: c.artifact_version };
   });
 
   app.delete("/api/conversations/:id/publish", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
-    await loadConv(req, id);
+    const c = await loadConv(req, id);
     await pool.query("update conversations set published_slug = null, published_html = null, published_version = null, published_at = null where id = $1", [id]);
+    await audit(pool, req.session!.wid, req.session!.uid, "app.unpublish", c.title, { slug: c.published_slug });
     return { ok: true };
+  });
+
+  // ---------- Business: histórico de auditoria ----------
+
+  app.get("/api/audit", async (req) => {
+    if (req.role !== "owner") throw err(403, "SOMENTE_DONO");
+    await requireBusiness(req.session!.wid);
+    const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query);
+    const r = await pool.query(
+      `select a.id, a.action, a.target, a.meta, a.created_at, u.name as actor_name, u.email as actor_email
+       from audit_log a left join users u on u.id = a.actor_user_id
+       where a.workspace_id = $1 order by a.created_at desc, a.id desc limit $2`,
+      [req.session!.wid, limit],
+    );
+    return r.rows;
   });
 
   // ---------- Painel de administração ----------
@@ -673,7 +726,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.post("/api/billing/change", async (req) => {
     if (req.role !== "owner") throw err(403, "SOMENTE_DONO");
     const b = z.object({ planId: z.string() }).parse(req.body);
-    return changePlan(d.billing(), req.session!.wid, b.planId);
+    const r = await changePlan(d.billing(), req.session!.wid, b.planId);
+    await audit(pool, req.session!.wid, req.session!.uid, "plan.change_requested", b.planId);
+    return r;
   });
 
   app.post("/api/billing/portal", async (req) => {
@@ -688,5 +743,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   });
 
   await expertRoutes(app, { pool, catalog });
-  await teamRoutes(app, { pool, setSession });
+  await teamRoutes(app, { pool, setSession, monthUsageSql: MONTH_USAGE_SQL });
+  await ssoRoutes(app, {
+    pool,
+    providers: d.ssoProviders ?? [],
+    appUrl: d.appUrl ?? "",
+    sessionSecret: d.sessionSecret,
+    secureCookies: d.secureCookies,
+    setSession,
+  });
 }

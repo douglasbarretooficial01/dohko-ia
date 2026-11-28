@@ -28,6 +28,7 @@ interface LiveMessage extends Message {
   streaming?: boolean;
   modelLabel?: string;
   reason?: string;
+  privacy?: boolean;
 }
 
 const CHAT_SUGGESTIONS = [
@@ -149,7 +150,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
         content,
         model,
         {
-          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason })),
+          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy })),
           onDelta: (t) => patch((m) => ({ ...m, content: m.content + t })),
           onDone: (d) => {
             patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, streaming: false }));
@@ -171,7 +172,12 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
       );
     } catch (e) {
       setMessages((ms) => ms.filter((m) => m.id !== tempAsst.id || m.content));
-      if (e instanceof ApiError && e.status === 402) {
+      if (e instanceof ApiError && e.code === "LIMITE_DO_MEMBRO") {
+        setMessages((ms) => ms.filter((m) => m.id !== tempUser.id));
+        setInput(content);
+        setFiles(sentFiles);
+        setNotice({ kind: "error", text: `Você chegou ao seu limite do mês (${fmt(e.data.limit)} créditos, usados ${fmt(e.data.used)}). Fale com o dono do workspace.` });
+      } else if (e instanceof ApiError && e.status === 402) {
         setMessages((ms) => ms.filter((m) => m.id !== tempUser.id));
         setInput(content);
         setFiles(sentFiles);
@@ -242,6 +248,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
                     {m.modelLabel ?? models.models.find((x) => x.id === m.model)?.label ?? m.model}
                     {m.reason && model === "auto" ? ` · Dohko One: ${m.reason}` : ""}
                     {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
+                    {m.privacy ? " · 🔒 privacidade reforçada" : ""}
                   </div>
                 )}
               </>

@@ -28,6 +28,7 @@ export function App() {
   const [teamOpen, setTeamOpen] = useState(false);
   const [invite] = useState(() => new URLSearchParams(location.search).get("convite"));
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(location.search).get("redefinir"));
+  const [ssoError] = useState(() => new URLSearchParams(location.search).get("sso_erro"));
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -93,6 +94,10 @@ export function App() {
     setActiveId(null);
   };
 
+  useEffect(() => {
+    if (ssoError) history.replaceState(null, "", "/");
+  }, [ssoError]);
+
   if (loading) return <div className="splash"><div className="logo-mark big">D</div></div>;
   // link de redefinição de senha tem prioridade, mesmo com alguém logado neste navegador
   if (!me || resetToken)
@@ -100,6 +105,7 @@ export function App() {
       <Auth
         invite={invite}
         resetToken={resetToken}
+        ssoError={ssoError}
         onAuth={(m) => {
           if (invite || resetToken) history.replaceState(null, "", "/");
           setResetToken(null);

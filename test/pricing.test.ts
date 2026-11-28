@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "../src/credits/config.js";
 import {
+  BUSINESS_TOPUP_PRICE_BRL,
+  LOVABLE_BUSINESS_MULTIPLIER,
+  LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT,
+  isBusinessPlan,
   CREDIT_VALUE_BRL,
   DISCOUNT,
   floorTo90,
@@ -24,7 +28,7 @@ describe("tabela de preços: 15% abaixo da Lovable em todas as frentes", () => {
       expect(PLANS[`pro_${t.credits}`]).toMatchObject({ interval: "month", monthlyCredits: t.credits });
       expect(PLANS[`pro_${t.credits}_anual`]).toMatchObject({ interval: "year", monthlyCredits: t.credits });
     }
-    expect(Object.values(PLANS).filter((p) => p.priceBRL > 0)).toHaveLength(22);
+    expect(Object.values(PLANS).filter((p) => p.priceBRL > 0)).toHaveLength(44); // 11 degraus × mensal/anual × Pro/Business
   });
 
   it("cada degrau mensal e anual custa no máximo 85% do preço da Lovable no câmbio de referência", () => {
@@ -36,6 +40,24 @@ describe("tabela de preços: 15% abaixo da Lovable em todas as frentes", () => {
       // e não fica barato demais por erro de conta (desconto entre 15% e 16%)
       expect(PLANS[`pro_${t.credits}`].priceBRL).toBeGreaterThan(lovMonthly * 0.84);
     }
+  });
+
+  it("Business: cada degrau no máximo 85% do Business da Lovable (2× o Pro)", () => {
+    for (const t of LOVABLE_PRO_USD) {
+      const lovMonthly = t.monthlyUSD * LOVABLE_BUSINESS_MULTIPLIER * REFERENCE_RATE;
+      const m = PLANS[`business_${t.credits}`];
+      const a = PLANS[`business_${t.credits}_anual`];
+      expect(m).toMatchObject({ tier: "business", interval: "month", monthlyCredits: t.credits });
+      expect(m.priceBRL).toBeLessThanOrEqual(lovMonthly * (1 - DISCOUNT));
+      expect(m.priceBRL).toBeGreaterThan(lovMonthly * 0.84);
+      expect(a.priceBRL).toBeLessThanOrEqual(lovMonthly * LOVABLE_ANNUAL_MONTHS * (1 - DISCOUNT));
+    }
+    expect(BUSINESS_TOPUP_PRICE_BRL).toBeLessThanOrEqual(LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT * REFERENCE_RATE * (1 - DISCOUNT));
+    expect(PLANS.business_100.priceBRL).toBe(234.9);
+    expect(BUSINESS_TOPUP_PRICE_BRL).toBe(2.82);
+    expect(isBusinessPlan("business_400_anual")).toBe(true);
+    expect(isBusinessPlan("pro_400")).toBe(false);
+    expect(isBusinessPlan("free")).toBe(false);
   });
 
   it("recarga avulsa e crédito de referência também 15% abaixo", () => {

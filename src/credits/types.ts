@@ -13,6 +13,8 @@ export interface Plan {
   interval: "month" | "year";
   /** Créditos do degrau (agrupa mensal e anual na tela). */
   tierCredits: number;
+  /** Linha do plano: Business libera privacidade reforçada, limites por pessoa, auditoria e login corporativo. */
+  tier: "free" | "pro" | "business";
   /** Preço de referência da Lovable no mesmo período (US$), só para conferência interna. */
   referenceUSD?: number;
 }

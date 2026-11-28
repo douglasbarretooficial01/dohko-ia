@@ -4,7 +4,19 @@
  *      npm run check:pricing -- 5.80   (simula um câmbio)
  * Sai com código 1 se algum degrau deixou de ter pelo menos 15% de desconto.
  */
-import { DISCOUNT, LOVABLE_ANNUAL_MONTHS, LOVABLE_PRO_USD, LOVABLE_TOPUP_USD_PER_CREDIT, PLANS, REFERENCE_RATE, REFERENCE_RATE_DATE, TOPUP_PRICE_BRL } from "../src/credits/plans.js";
+import {
+  BUSINESS_TOPUP_PRICE_BRL,
+  DISCOUNT,
+  LOVABLE_ANNUAL_MONTHS,
+  LOVABLE_BUSINESS_MULTIPLIER,
+  LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT,
+  LOVABLE_PRO_USD,
+  LOVABLE_TOPUP_USD_PER_CREDIT,
+  PLANS,
+  REFERENCE_RATE,
+  REFERENCE_RATE_DATE,
+  TOPUP_PRICE_BRL,
+} from "../src/credits/plans.js";
 
 async function latestPtax(): Promise<{ rate: number; date: string }> {
   for (let back = 0; back < 10; back++) {
@@ -32,11 +44,14 @@ const check = (label: string, ours: number, lovableUSD: number) => {
   if (!ok) fail++;
   console.log(`${ok ? "✓" : "✗"} ${label.padEnd(22)} Dohko ${brl(ours).padStart(14)}  Lovable ${brl(lov).padStart(14)}  desconto ${(off * 100).toFixed(1)}%`);
 };
-for (const t of LOVABLE_PRO_USD) {
-  check(`Pro ${t.credits} mensal`, PLANS[`pro_${t.credits}`].priceBRL, t.monthlyUSD);
-  check(`Pro ${t.credits} anual`, PLANS[`pro_${t.credits}_anual`].priceBRL, t.monthlyUSD * LOVABLE_ANNUAL_MONTHS);
+for (const [prefix, label, mult] of [["pro", "Pro", 1], ["business", "Business", LOVABLE_BUSINESS_MULTIPLIER]] as const) {
+  for (const t of LOVABLE_PRO_USD) {
+    check(`${label} ${t.credits} mensal`, PLANS[`${prefix}_${t.credits}`].priceBRL, t.monthlyUSD * mult);
+    check(`${label} ${t.credits} anual`, PLANS[`${prefix}_${t.credits}_anual`].priceBRL, t.monthlyUSD * mult * LOVABLE_ANNUAL_MONTHS);
+  }
 }
-check("Recarga (por crédito)", TOPUP_PRICE_BRL, LOVABLE_TOPUP_USD_PER_CREDIT);
+check("Recarga Pro (crédito)", TOPUP_PRICE_BRL, LOVABLE_TOPUP_USD_PER_CREDIT);
+check("Recarga Business", BUSINESS_TOPUP_PRICE_BRL, LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT);
 
 console.log(
   fail

@@ -25,10 +25,13 @@ export const LOVABLE_PRO_USD: { credits: number; monthlyUSD: number }[] = [
   { credits: 7_500, monthlyUSD: 1_688 },
   { credits: 10_000, monthlyUSD: 2_250 },
 ];
+/** O Business da Lovable custa o dobro do Pro em cada degrau (ex.: 100 créditos = US$ 50). */
+export const LOVABLE_BUSINESS_MULTIPLIER = 2;
 /** A Lovable cobra no anual 10× o mensal (2 meses grátis). */
 export const LOVABLE_ANNUAL_MONTHS = 10;
-/** Recarga avulsa da Lovable no Pro: US$ 15 por 50 créditos. */
+/** Recarga avulsa da Lovable: US$ 15 por 50 créditos no Pro e US$ 30 por 50 no Business. */
 export const LOVABLE_TOPUP_USD_PER_CREDIT = 15 / 50;
+export const LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT = 30 / 50;
 
 export const DISCOUNT = 0.15;
 /** Câmbio de referência: PTAX de venda do Banco Central em 27/11/2026. */
@@ -46,35 +49,40 @@ export function dohkoPrice(usd: number, rate = REFERENCE_RATE) {
 export const fmtCredits = (n: number) => n.toLocaleString("pt-BR");
 
 /** Preço por crédito avulso (centavos para baixo). */
-export const TOPUP_PRICE_BRL = Math.floor(LOVABLE_TOPUP_USD_PER_CREDIT * (1 - DISCOUNT) * REFERENCE_RATE * 100) / 100;
+const topup = (usdPerCredit: number) => Math.floor(usdPerCredit * (1 - DISCOUNT) * REFERENCE_RATE * 100) / 100;
+export const TOPUP_PRICE_BRL = topup(LOVABLE_TOPUP_USD_PER_CREDIT);
+export const BUSINESS_TOPUP_PRICE_BRL = topup(LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT);
 
 function buildPlans(): Record<string, Plan> {
   const plans: Record<string, Plan> = {
-    free: { id: "free", name: "Grátis", priceBRL: 0, monthlyCredits: 0, topupPriceBRL: null, interval: "month", tierCredits: 0 },
+    free: { id: "free", name: "Grátis", priceBRL: 0, monthlyCredits: 0, topupPriceBRL: null, interval: "month", tierCredits: 0, tier: "free" },
   };
-  for (const t of LOVABLE_PRO_USD) {
-    const monthly = dohkoPrice(t.monthlyUSD);
-    plans[`pro_${t.credits}`] = {
-      id: `pro_${t.credits}`,
-      name: `Pro ${fmtCredits(t.credits)}`,
-      priceBRL: monthly,
-      monthlyCredits: t.credits,
-      topupPriceBRL: TOPUP_PRICE_BRL,
-      interval: "month",
-      tierCredits: t.credits,
-      referenceUSD: t.monthlyUSD,
-    };
-    const annualUSD = t.monthlyUSD * LOVABLE_ANNUAL_MONTHS;
-    plans[`pro_${t.credits}_anual`] = {
-      id: `pro_${t.credits}_anual`,
-      name: `Pro ${fmtCredits(t.credits)} anual`,
-      priceBRL: dohkoPrice(annualUSD), // cobrado uma vez por ano
-      monthlyCredits: t.credits, // liberados todo mês durante o ano
-      topupPriceBRL: TOPUP_PRICE_BRL,
-      interval: "year",
-      tierCredits: t.credits,
-      referenceUSD: annualUSD,
-    };
+  const lines = [
+    { tier: "pro" as const, prefix: "pro", label: "Pro", mult: 1, topupBRL: TOPUP_PRICE_BRL },
+    { tier: "business" as const, prefix: "business", label: "Business", mult: LOVABLE_BUSINESS_MULTIPLIER, topupBRL: BUSINESS_TOPUP_PRICE_BRL },
+  ];
+  for (const line of lines) {
+    for (const t of LOVABLE_PRO_USD) {
+      const monthlyUSD = t.monthlyUSD * line.mult;
+      const annualUSD = monthlyUSD * LOVABLE_ANNUAL_MONTHS;
+      const base = { monthlyCredits: t.credits, topupPriceBRL: line.topupBRL, tierCredits: t.credits, tier: line.tier };
+      plans[`${line.prefix}_${t.credits}`] = {
+        ...base,
+        id: `${line.prefix}_${t.credits}`,
+        name: `${line.label} ${fmtCredits(t.credits)}`,
+        priceBRL: dohkoPrice(monthlyUSD),
+        interval: "month",
+        referenceUSD: monthlyUSD,
+      };
+      plans[`${line.prefix}_${t.credits}_anual`] = {
+        ...base,
+        id: `${line.prefix}_${t.credits}_anual`,
+        name: `${line.label} ${fmtCredits(t.credits)} anual`,
+        priceBRL: dohkoPrice(annualUSD), // cobrado uma vez por ano; créditos liberados todo mês
+        interval: "year",
+        referenceUSD: annualUSD,
+      };
+    }
   }
   return plans;
 }
@@ -86,3 +94,5 @@ export const PLANS: Record<string, Plan> = buildPlans();
  * É a base de conversão custo → créditos no motor (margem alvo em CONFIG).
  */
 export const CREDIT_VALUE_BRL = round2(PLANS.pro_100.priceBRL / PLANS.pro_100.monthlyCredits);
+
+export const isBusinessPlan = (planId: string | null | undefined) => !!planId && PLANS[planId]?.tier === "business";

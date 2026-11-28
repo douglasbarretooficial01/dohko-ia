@@ -31,7 +31,9 @@ src/
   server.ts            bootstrap: env, migrations, catálogo, provedor, jobs
   routes/user.ts       /api com sessão: conta, conversas, chat em streaming (SSE), construtor, anexos, publicação, painel, cobrança
   routes/experts.ts    especialistas e base de conhecimento
-  routes/team.ts       convites, membros, troca de workspace
+  routes/team.ts       convites, membros, limites por pessoa, troca de workspace
+  routes/sso.ts        login corporativo OIDC (Google Workspace / Microsoft 365) e configuração por domínio
+  audit.ts             histórico de auditoria do workspace
   credits/             motor de créditos (pricing, engine, repo em memória e Postgres)
   llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter + mock), prompts.ts
   billing/stripe.ts    checkout, recarga, webhooks
@@ -50,6 +52,8 @@ test/                  vitest; fixtures em test/fixtures
 - **Migrations**: nunca edite uma migration existente; crie a próxima numerada (`005_...sql`).
 - **Sessão**: o preHandler de `/api` confere a associação ao workspace em todo pedido (membro removido perde acesso na hora) e recusa sessões emitidas antes da última troca de senha (`iat` × `password_changed_at`). Não remova isso.
 - **Recuperação de senha**: `/api/auth/forgot` responde igual exista ou não a conta (não revela e-mails). No banco fica só o sha256 do token; uso único, 1 hora, no máximo 3 pedidos por hora por conta.
+- **Business** (`isBusinessPlan`): privacidade reforçada (OpenRouter com `provider: { data_collection: "deny", zdr: true }`), limite mensal de créditos por pessoa (402 `LIMITE_DO_MEMBRO`), auditoria (`GET /api/audit`, só dono) e login corporativo. Recursos Business fora do plano respondem 403 `RECURSO_DO_BUSINESS`. A auditoria grava sempre (todos os planos); só a visualização é do Business.
+- **Login corporativo**: só aceita e-mail comprovado pelo provedor (Google `email_verified` + `hd`; Microsoft UPN de conta corporativa, conta pessoal recusada). Um workspace só reivindica o domínio que o **dono comprovou entrando pelo login corporativo**; domínios pessoais (gmail, outlook…) nunca. Com "obrigatório", e-mails do domínio não entram nem se cadastram com senha e não recebem link de redefinição. Estado e PKCE em cookie assinado de 10 minutos.
 - **Apps publicados** (`/p/:slug`) são servidos com `Content-Security-Policy: sandbox` sem `allow-same-origin`. Nunca adicione `allow-same-origin` (o app publicado passaria a poder usar a sessão de quem está logado).
 - **Isolamento**: toda consulta filtra por `workspace_id` da sessão; conversas também por `user_id`.
 - **Erros da API**: códigos em MAIÚSCULAS_COM_UNDERLINE em português (`SALDO_INSUFICIENTE`, `SOMENTE_DONO`), via `Object.assign(new Error(code), { statusCode })`. O front traduz para frases.
@@ -59,7 +63,7 @@ test/                  vitest; fixtures em test/fixtures
 ## Onde ajustar negócio
 
 - Margem, créditos diários, validades: `CONFIG` em `src/credits/config.ts`
-- **Preços** (decisão do dono, 28/11/2026): **15% abaixo da Lovable em todos os degraus**, mensal, anual e recarga. Gerados em `src/credits/plans.ts`: preço Lovable (US$) × 0,85 × câmbio de referência (PTAX), arredondado para baixo até ",90". O valor do crédito (base custo → créditos) = preço por crédito do Pro 100 mensal. `test/pricing.test.ts` impede qualquer degrau acima de 85% da Lovable. Não edite preço à mão: mude a tabela de referência ou `REFERENCE_RATE` e rode `npm run check:pricing` e os testes.
+- **Preços** (decisão do dono, 28/11/2026): **15% abaixo da Lovable em todos os degraus**, Pro e Business (Business = 2× Pro, como na Lovable), mensal, anual e recarga. Gerados em `src/credits/plans.ts`: preço Lovable (US$) × 0,85 × câmbio de referência (PTAX), arredondado para baixo até ",90". O valor do crédito (base custo → créditos) = preço por crédito do Pro 100 mensal. `test/pricing.test.ts` impede qualquer degrau acima de 85% da Lovable. Não edite preço à mão: mude a tabela de referência ou `REFERENCE_RATE` e rode `npm run check:pricing` e os testes.
 - Plano anual: cobrado uma vez por ano; os créditos são liberados todo mês por `jobs.ts` (`next_plan_grant_at`), idempotente por mês.
 - Stripe: preços montados na hora (`price_data`), sem cadastro no painel; troca de plano por `subscriptions.update` com proporcional; nunca abrir segunda assinatura para o mesmo workspace.
 - Modelos e IDs do OpenRouter: `src/llm/models.ts` ou `DOHKO_MODELS` no `.env`
@@ -69,7 +73,7 @@ test/                  vitest; fixtures em test/fixtures
 ## Pendências conhecidas (decisões do dono do produto)
 
 1. Chave do OpenRouter e primeira validação com modelos reais (IDs e preços conferidos em 28/11/2026; rode `npm run check:models` antes de mudar o catálogo).
-2. Plano Business (a Lovable cobra o dobro do Pro por SSO e controles extras): não oferecido até existirem esses recursos.
+2. Credenciais do login corporativo (`GOOGLE_CLIENT_ID/SECRET`, `MICROSOFT_CLIENT_ID/SECRET`) — sem elas, os botões não aparecem.
 3. Stripe (chaves e webhook) — fluxo implementado e testado com Stripe falso.
 4. Deploy na VPS (`docker-compose.prod.yml` + Caddy com HTTPS; passo a passo no README).
 5. Chave do Resend (`RESEND_API_KEY`) e domínio verificado para enviar e-mails de verdade; sem ela, o link de redefinição aparece no log da API.

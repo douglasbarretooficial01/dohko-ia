@@ -12,6 +12,7 @@ export interface Plan {
   interval: "month" | "year";
   tierCredits: number;
   topupPriceBRL: number | null;
+  tier: "free" | "pro" | "business";
 }
 export interface WorkspaceRef {
   id: string;
@@ -24,7 +25,7 @@ export interface Me {
   isAdmin?: boolean;
   role: "owner" | "member";
   workspaces: WorkspaceRef[];
-  workspace: { id: string; name: string; planId: string; plan?: Plan; hasSubscription?: boolean };
+  workspace: { id: string; name: string; planId: string; plan?: Plan; hasSubscription?: boolean; isBusiness?: boolean };
   balance: Balance;
 }
 export interface ModelInfo {
@@ -78,7 +79,8 @@ export interface ExpertTemplate extends Omit<ExpertInput, "model"> {
 }
 export interface TeamData {
   role: "owner" | "member";
-  members: { id: string; name: string; email: string; role: "owner" | "member"; joined_at: string }[];
+  business: boolean;
+  members: { id: string; name: string; email: string; role: "owner" | "member"; joined_at: string; credit_limit: number | null; used_this_month?: number }[];
   invites: { token: string; role: string; expires_at: string }[];
 }
 export interface AttachmentRef {
@@ -113,6 +115,22 @@ export interface Conversation {
   published: Published | null;
   expert: { id: string; name: string; emoji: string; description: string } | null;
   messages: Message[];
+}
+
+export interface AuditEntry {
+  id: number;
+  action: string;
+  target: string | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+  actor_name: string | null;
+  actor_email: string | null;
+}
+export interface SsoSettings {
+  providers: { id: "google" | "microsoft"; label: string }[];
+  verifiedDomain: string | null;
+  verifiedProvider: string | null;
+  config: { domain: string; provider: string; autoJoin: boolean; required: boolean } | null;
 }
 
 export interface AdminStats {
@@ -165,6 +183,12 @@ export const api = {
   acceptInvite: (token: string) => req<{ workspaceId: string }>("POST", "/api/team/accept", { token }),
   switchWorkspace: (workspaceId: string) => req("POST", "/api/workspaces/switch", { workspaceId }),
   team: () => req<TeamData>("GET", "/api/team"),
+  setMemberLimit: (userId: string, limit: number | null) => req("PATCH", `/api/team/members/${userId}/limit`, { limit }),
+  audit: () => req<AuditEntry[]>("GET", "/api/audit"),
+  ssoProviders: () => req<{ id: "google" | "microsoft"; label: string }[]>("GET", "/api/auth/sso/providers"),
+  ssoSettings: () => req<SsoSettings>("GET", "/api/sso/settings"),
+  saveSso: (b: { autoJoin: boolean; required: boolean }) => req("PUT", "/api/sso/settings", b),
+  removeSso: () => req("DELETE", "/api/sso/settings"),
   createInvite: () => req<{ token: string; path: string; expiresInDays: number }>("POST", "/api/team/invites", {}),
   revokeInvite: (token: string) => req("DELETE", `/api/team/invites/${token}`),
   removeMember: (userId: string) => req("DELETE", `/api/team/members/${userId}`),
@@ -211,7 +235,7 @@ export const api = {
 };
 
 export interface StreamHandlers {
-  onMeta: (d: { model: { id: string; label: string; vendor: string }; reason: string; expected: number }) => void;
+  onMeta: (d: { model: { id: string; label: string; vendor: string }; reason: string; expected: number; privacy?: boolean }) => void;
   onDelta: (t: string) => void;
   onDone: (d: { messageId: string; content: string; credits: number; artifactVersion: number | null; artifactHtml: string | null; balance: Balance }) => void;
   onError: (d: { error: string; message?: string }) => void;

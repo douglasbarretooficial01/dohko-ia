@@ -53,9 +53,9 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
     await pool.end();
   });
 
-  it("lista os 22 planos pagos com período", async () => {
+  it("lista os 44 planos pagos (Pro e Business) com período", async () => {
     const plans = (await call("GET", "/api/plans")).json();
-    expect(plans).toHaveLength(22);
+    expect(plans).toHaveLength(44);
     expect(plans.find((p: any) => p.id === "pro_100_anual")).toMatchObject({ interval: "year", priceBRL: 1176.9 });
   });
 

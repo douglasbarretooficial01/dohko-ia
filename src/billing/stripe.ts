@@ -2,6 +2,7 @@ import Stripe from "stripe";
 import type pg from "pg";
 import { PLANS } from "../credits/config.js";
 import type { CreditEngine } from "../credits/engine.js";
+import { audit } from "../audit.js";
 
 const bad = (msg: string) => Object.assign(new Error(msg), { statusCode: 400 });
 
@@ -145,6 +146,7 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
         ]);
       }
       await d.engine.grantPlanCycle(workspace_id, plan_id, invoice.id!);
+      await audit(d.pool, workspace_id, null, "plan.paid", plan_id, { invoice: invoice.id });
       return { granted: "plan", workspace_id, plan_id };
     }
     // Recarga avulsa paga
@@ -153,11 +155,14 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
       if (s.metadata?.kind !== "topup" || s.payment_status !== "paid") return { ignored: "checkout_nao_topup" };
       const credits = Number(s.metadata.credits);
       await d.engine.grantTopup(s.metadata.workspace_id, credits, s.id);
+      await audit(d.pool, s.metadata.workspace_id, null, "topup.paid", String(credits));
       return { granted: "topup", workspace_id: s.metadata.workspace_id, credits };
     }
     // Assinatura cancelada → volta ao grátis (créditos já concedidos seguem até vencer)
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
+      const ws = await d.pool.query("select id from workspaces where stripe_subscription_id = $1", [sub.id]);
+      if (ws.rowCount) await audit(d.pool, ws.rows[0].id, null, "plan.cancel");
       await d.pool.query(
         "update workspaces set plan_id = 'free', stripe_subscription_id = null, next_plan_grant_at = null, plan_period_end = null where stripe_subscription_id = $1",
         [sub.id],

@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
+import { audit } from "../audit.js";
+import { isBusinessPlan } from "../credits/plans.js";
 
 const err = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 export const INVITE_TTL_DAYS = 7;
@@ -26,10 +28,14 @@ export async function acceptInvite(db: pg.Pool | pg.PoolClient, token: string, u
   const i = await checkInvite(db, token);
   await db.query("insert into memberships (user_id, workspace_id, role) values ($1,$2,$3) on conflict do nothing", [userId, i.workspace_id, i.role]);
   await db.query("update workspace_invites set used_by = $2, used_at = now() where token = $1", [token, userId]);
+  await audit(db, i.workspace_id, userId, "member.join", null, { via: "convite", role: i.role });
   return i.workspace_id;
 }
 
-export async function teamRoutes(app: FastifyInstance, d: { pool: pg.Pool; setSession: (reply: FastifyReply, uid: string, wid: string) => void }) {
+export async function teamRoutes(
+  app: FastifyInstance,
+  d: { pool: pg.Pool; setSession: (reply: FastifyReply, uid: string, wid: string) => void; monthUsageSql: string },
+) {
   const { pool } = d;
   const ownerOnly = (role?: string) => {
     if (role !== "owner") throw err(403, "SOMENTE_DONO");
@@ -52,10 +58,14 @@ export async function teamRoutes(app: FastifyInstance, d: { pool: pg.Pool; setSe
   app.get("/api/team", async (req) => {
     const { wid } = req.session!;
     const members = await pool.query(
-      `select u.id, u.name, u.email, m.role, m.created_at as joined_at from memberships m join users u on u.id = m.user_id
+      `select u.id, u.name, u.email, m.role, m.created_at as joined_at, m.monthly_credit_limit as credit_limit from memberships m join users u on u.id = m.user_id
        where m.workspace_id = $1 order by m.created_at`,
       [wid],
     );
+    const business = isBusinessPlan((await pool.query("select plan_id from workspaces where id = $1", [wid])).rows[0]?.plan_id);
+    if (business && req.role === "owner") {
+      for (const m of members.rows) m.used_this_month = Number((await pool.query(d.monthUsageSql, [wid, m.id])).rows[0].used);
+    }
     const invites =
       req.role === "owner"
         ? (
@@ -65,7 +75,7 @@ export async function teamRoutes(app: FastifyInstance, d: { pool: pg.Pool; setSe
             )
           ).rows
         : [];
-    return { role: req.role, members: members.rows, invites };
+    return { role: req.role, business, members: members.rows, invites };
   });
 
   app.post("/api/team/invites", async (req, reply) => {
@@ -79,13 +89,15 @@ export async function teamRoutes(app: FastifyInstance, d: { pool: pg.Pool; setSe
       role,
       INVITE_TTL_DAYS,
     ]);
+    await audit(pool, req.session!.wid, req.session!.uid, "invite.create", null, { role });
     return reply.code(201).send({ token, path: `/?convite=${token}`, role, expiresInDays: INVITE_TTL_DAYS });
   });
 
   app.delete("/api/team/invites/:token", async (req) => {
     ownerOnly(req.role);
     const { token } = z.object({ token: z.string() }).parse(req.params);
-    await pool.query("delete from workspace_invites where token = $1 and workspace_id = $2 and used_by is null", [token, req.session!.wid]);
+    const r = await pool.query("delete from workspace_invites where token = $1 and workspace_id = $2 and used_by is null", [token, req.session!.wid]);
+    if (r.rowCount) await audit(pool, req.session!.wid, req.session!.uid, "invite.revoke");
     return { ok: true };
   });
 
@@ -93,9 +105,25 @@ export async function teamRoutes(app: FastifyInstance, d: { pool: pg.Pool; setSe
     ownerOnly(req.role);
     const { userId } = z.object({ userId: z.string() }).parse(req.params);
     if (userId === req.session!.uid) throw err(400, "NAO_PODE_REMOVER_A_SI_MESMO");
+    const u = await pool.query("select email from users where id = $1", [userId]);
     const r = await pool.query("delete from memberships where user_id = $1 and workspace_id = $2", [userId, req.session!.wid]);
     if (!r.rowCount) throw err(404, "MEMBRO_NAO_ENCONTRADO");
+    await audit(pool, req.session!.wid, req.session!.uid, "member.remove", u.rows[0]?.email);
     return { ok: true };
+  });
+
+  // Business: limite mensal de créditos por pessoa (null = sem limite)
+  app.patch("/api/team/members/:userId/limit", async (req) => {
+    ownerOnly(req.role);
+    const { userId } = z.object({ userId: z.string() }).parse(req.params);
+    const { limit } = z.object({ limit: z.number().min(0).max(1_000_000).nullable() }).parse(req.body);
+    const ws = await pool.query("select plan_id from workspaces where id = $1", [req.session!.wid]);
+    if (!isBusinessPlan(ws.rows[0]?.plan_id)) throw err(403, "RECURSO_DO_BUSINESS");
+    const r = await pool.query("update memberships set monthly_credit_limit = $3 where user_id = $1 and workspace_id = $2", [userId, req.session!.wid, limit]);
+    if (!r.rowCount) throw err(404, "MEMBRO_NAO_ENCONTRADO");
+    const u = await pool.query("select email from users where id = $1", [userId]);
+    await audit(pool, req.session!.wid, req.session!.uid, "member.limit", u.rows[0]?.email, { limit });
+    return { ok: true, limit };
   });
 
   app.post("/api/workspaces/switch", async (req, reply) => {

@@ -328,3 +328,28 @@ a { color: var(--gold-2); }
 .tier-select select { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; color: var(--text); font: inherit; font-weight: 600; }
 .plan-feats { margin: 10px 0 4px; padding-left: 18px; color: #c9cdd8; font-size: 13.5px; display: grid; gap: 4px; }
 @media (max-width: 700px) { .plans.two { grid-template-columns: 1fr; } }
+
+/* ---------- Business ---------- */
+.plans-modal { width: min(1040px, 100%); }
+.plans.three { grid-template-columns: 0.85fr 1fr 1fr; }
+.plan.business { border-color: #6d8bff66; box-shadow: 0 0 0 1px #6d8bff22; }
+@media (max-width: 900px) { .plans.three { grid-template-columns: 1fr; } }
+.sso-buttons { display: grid; gap: 8px; }
+.sso-btn { display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; color: var(--text); }
+.sso-logo { width: 16px; height: 16px; border-radius: 3px; display: inline-block; }
+.sso-logo.google { background: conic-gradient(#ea4335 0 25%, #fbbc05 0 50%, #34a853 0 75%, #4285f4 0); border-radius: 50%; }
+.sso-logo.microsoft { background: linear-gradient(90deg, #f25022 50%, #7fba00 50%) top / 100% 50% no-repeat, linear-gradient(90deg, #00a4ef 50%, #ffb900 50%) bottom / 100% 50% no-repeat; }
+.divider { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; margin: 6px 0; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.tabs { margin-top: 14px; }
+.tabs button { padding: 6px 14px; font-size: 14px; }
+.biz-teaser { display: grid; gap: 4px; margin-top: 14px; padding: 14px; border: 1px dashed #6d8bff66; border-radius: 12px; background: #6d8bff0d; }
+.limit-cell { display: flex; align-items: center; gap: 6px; }
+.limit-cell input { width: 96px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; color: var(--text); font: inherit; font-size: 13px; outline: none; }
+.audit-list { margin-top: 14px; display: grid; gap: 2px; max-height: 50vh; overflow-y: auto; }
+.audit-row { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.audit-row em { font-style: normal; color: var(--gold-2); }
+.sso-box { margin-top: 14px; display: grid; gap: 12px; }
+.sso-box p { margin: 0; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.check input { margin-top: 3px; accent-color: var(--gold); }

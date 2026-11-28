@@ -12,6 +12,7 @@ import { startJobs } from "./jobs.js";
 import { DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
 import { MockProvider, OpenRouterProvider } from "./llm/provider.js";
 import { ResendMailer } from "./mail.js";
+import { ssoProvidersFromEnv } from "./routes/sso.js";
 
 CONFIG.usdToBrl = env.USD_TO_BRL;
 
@@ -39,6 +40,7 @@ const app = buildApp({
   sessionSecret: env.SESSION_SECRET,
   secureCookies: env.APP_URL.startsWith("https://"),
   adminEmails: env.ADMIN_EMAILS.split(","),
+  ssoProviders: ssoProvidersFromEnv(env),
   mailer: env.RESEND_API_KEY ? new ResendMailer(env.RESEND_API_KEY, env.MAIL_FROM) : undefined,
   webDir: join(dirname(fileURLToPath(import.meta.url)), "../web/dist"),
 });

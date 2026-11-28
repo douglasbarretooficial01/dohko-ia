@@ -9,6 +9,7 @@ A IA de trabalho da Dohko Technology:
 - **Especialistas**: assistentes com instruções, modelo padrão e base de conhecimento (até 20 documentos) da empresa. Há modelos prontos (copywriter, analista financeiro, atendimento, social media). Toda a equipe usa.
 - **Equipe**: o dono gera links de convite (válidos por 7 dias, 1 pessoa cada). Todos compartilham créditos e especialistas; as conversas de cada um são privadas. Quem participa de mais de uma empresa troca de workspace no menu.
 - **Créditos em reais**: o custo estimado aparece antes de enviar; a cobrança é pelo custo real, com margem; créditos grátis diários, planos e recargas pelo Stripe.
+- **Plano Business**: privacidade reforçada (só provedores de IA que não guardam nem treinam com os dados), login corporativo com Google Workspace ou Microsoft 365, limite de créditos por pessoa e histórico de auditoria.
 - **Painel de uso e margem** (para administradores): receita, custo real de IA, margem por modelo e por dia, usuários e assinaturas.
 
 Stack: Node 22 + TypeScript + Fastify + Postgres 16 + React (Vite), tudo num Docker Compose. O mesmo comando roda no MacBook e na VPS.
@@ -65,6 +66,13 @@ npm run check:pricing
 ```
 
 Se o dólar cair a ponto de algum degrau perder o desconto, o comando avisa: atualize `REFERENCE_RATE` em `src/credits/plans.ts`.
+
+### Login corporativo (Business)
+
+1. **Google:** no [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um "ID do cliente OAuth" do tipo aplicativo da Web, com a URI de redirecionamento `{APP_URL}/api/auth/sso/google/callback`.
+2. **Microsoft:** no [Entra ID](https://entra.microsoft.com) → Registros de aplicativo, registre um app para "contas em qualquer diretório organizacional", com a URI de redirecionamento (Web) `{APP_URL}/api/auth/sso/microsoft/callback`, e crie um segredo do cliente.
+3. Preencha `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID` e `MICROSOFT_CLIENT_SECRET` no `.env` e rode `docker compose up -d`.
+4. O dono do workspace Business entra pelo botão do Google ou da Microsoft com o e-mail da empresa (isso comprova o domínio) e liga o login corporativo em **Equipe → Login corporativo**.
 
 ### Conferir os modelos
 
@@ -135,6 +143,7 @@ No `.env` da VPS, defina:
 | `OPENROUTER_API_KEY` | sua chave |
 | `ADMIN_EMAILS` | e-mails com acesso ao painel |
 | `RESEND_API_KEY` e `MAIL_FROM` | envio dos e-mails de redefinição de senha |
+| `GOOGLE_*` e `MICROSOFT_*` | login corporativo (opcional) |
 | `STRIPE_*` | chaves **live** e o segredo do endpoint `https://ia.dohko.com.br/webhooks/stripe` (eventos `invoice.paid`, `checkout.session.completed`, `customer.subscription.deleted`) |
 
 ```bash
@@ -174,6 +183,8 @@ O Caddy emite o HTTPS sozinho. O banco e a API ficam presos ao `127.0.0.1`, e s�
 web/                 interface (React + Vite), servida pela própria API em produção
 src/
   routes/user.ts     /api: conta, conversas, chat em streaming, construtor, anexos, publicação, painel, cobrança
+  routes/sso.ts      login corporativo (Google Workspace / Microsoft 365)
+  audit.ts           histórico de auditoria
   routes/experts.ts  especialistas e base de conhecimento
   routes/team.ts     convites, membros e troca de workspace
   uploads.ts         leitura de PDF, Word, Excel, CSV, texto e imagens
