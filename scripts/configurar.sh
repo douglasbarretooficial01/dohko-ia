@@ -136,9 +136,15 @@ case "$REPLY" in s|S|sim|SIM)
 esac
 
 echo ""
+valid_emails() { printf "%s" "$1" | tr ',' '\n' | grep -Evq '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' && return 1; [ -n "$1" ]; }
+a=$(get_env ADMIN_EMAILS)
+if [ -n "$a" ] && ! valid_emails "$a"; then set_env ADMIN_EMAILS ""; changed=1; echo "   (Apaguei um valor inválido que estava em administradores.)"; fi
 echo "== 6/6 Administradores do painel (atual: \"$(get_env ADMIN_EMAILS)\") =="
-ask "   E-mails separados por vírgula (Enter mantém): "
-if [ -n "$REPLY" ]; then set_env ADMIN_EMAILS "$REPLY"; changed=1; echo "   ✓ Gravado."; fi
+ask "   Seu e-mail de login (vários: separe por vírgula; Enter mantém): "
+if [ -n "$REPLY" ]; then
+  if valid_emails "$REPLY"; then set_env ADMIN_EMAILS "$REPLY"; changed=1; echo "   ✓ Gravado."
+  else echo "   ✗ Isso não parece e-mail (ex.: voce@dohko.com.br). Nada foi gravado."; fi
+fi
 
 echo ""
 if [ "$changed" = "1" ]; then
