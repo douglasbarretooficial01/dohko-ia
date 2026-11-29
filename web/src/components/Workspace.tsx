@@ -227,7 +227,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
       <div className="messages">
         {messages.length === 0 && (
           <div className="empty">
-            <div className="logo-mark big">D</div>
+            <div className="logo-mark big"><img src="/dohko-icone.png" alt="Dohko" /></div>
             {conv.expert && <div className="expert-hero">{conv.expert.emoji}</div>}
             <h3>{isBuild ? "Descreva o app que você quer criar" : conv.expert ? `${conv.expert.name}: como posso ajudar?` : "Como posso ajudar?"}</h3>
             {conv.expert?.description && <p className="muted">{conv.expert.description}</p>}

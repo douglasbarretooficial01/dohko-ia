@@ -90,7 +90,7 @@ export function Auth({ onAuth, invite, resetToken, ssoError }: { onAuth: (me: Me
     <div className="auth">
       <div className="auth-hero">
         <div className="brand">
-          <div className="logo-mark">D</div>
+          <div className="logo-mark"><img src="/dohko-icone.png" alt="Dohko" /></div>
           <span>Dohko IA</span>
         </div>
         <h1>

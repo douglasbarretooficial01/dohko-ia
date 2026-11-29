@@ -45,7 +45,7 @@ export function resetEmail(name: string, link: string): Omit<MailMessage, "to"> 
     html: `<!DOCTYPE html><html lang="pt-BR"><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1a1d24">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table width="100%" style="max-width:480px;background:#fff;border-radius:12px;padding:32px" cellpadding="0" cellspacing="0"><tr><td>
-<div style="display:inline-block;background:#f5b301;color:#1a1300;font-weight:700;border-radius:8px;width:32px;height:32px;line-height:32px;text-align:center">D</div>
+<div style="display:inline-block;background:#e8702a;color:#ffffff;font-weight:700;border-radius:8px;width:32px;height:32px;line-height:32px;text-align:center">D</div>
 <h1 style="font-size:20px;margin:20px 0 8px">Redefinir sua senha</h1>
 <p style="font-size:15px;line-height:1.5;margin:0 0 20px">Olá, ${esc(first)}! Recebemos um pedido para redefinir a senha da sua conta na Dohko IA.</p>
 <a href="${esc(link)}" style="display:inline-block;background:#1a1d24;color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px">Criar nova senha</a>

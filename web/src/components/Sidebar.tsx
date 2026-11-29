@@ -44,7 +44,7 @@ export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlan
   return (
     <aside className="sidebar">
       <div className="brand">
-        <div className="logo-mark">D</div>
+        <div className="logo-mark"><img src="/dohko-icone.png" alt="Dohko" /></div>
         <span>Dohko IA</span>
       </div>
       <div className="new-buttons">
