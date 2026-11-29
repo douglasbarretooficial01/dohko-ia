@@ -48,14 +48,25 @@ for k in API_KEY SESSION_SECRET; do
 done
 
 echo ""
-echo "== 1/6 IA de verdade: OpenRouter (chave atual: $(status_of OPENROUTER_API_KEY)) =="
-echo "   Crie em https://openrouter.ai/keys (comece com um limite de gasto baixo)."
-ask_secret "   Cole a chave sk-or-... (Enter mantém): "
-if [ -n "$REPLY" ]; then
-  code=$(http_code -H "Authorization: Bearer $REPLY" https://openrouter.ai/api/v1/key)
-  if [ "$code" = "200" ]; then set_env OPENROUTER_API_KEY "$REPLY"; echo "   ✓ Chave válida e gravada."; changed=1
-  else echo "   ✗ O OpenRouter recusou a chave (HTTP $code). Nada foi gravado. Recebi $(peek "$REPLY")."; fi
-fi
+echo "== 1/6 IA de verdade (Claude: $(status_of ANTHROPIC_API_KEY) · OpenRouter: $(status_of OPENROUTER_API_KEY)) =="
+echo "   Sem uma destas chaves, a Dohko fica em modo simulado (não responde de verdade)."
+echo "   Claude (Anthropic): https://console.anthropic.com → Billing (coloque créditos) → API Keys → Create Key. Começa com sk-ant-"
+echo "   OpenRouter (Claude, GPT e Gemini numa conta só): https://openrouter.ai/keys. Começa com sk-or-"
+ask_secret "   Cole a chave sk-ant-... ou sk-or-... (Enter mantém): "
+case "$REPLY" in
+  "") ;;
+  sk-ant-*)
+    code=$(http_code -H "x-api-key: $REPLY" -H "anthropic-version: 2023-06-01" https://api.anthropic.com/v1/models)
+    if [ "$code" = "200" ]; then set_env ANTHROPIC_API_KEY "$REPLY"; echo "   ✓ Chave do Claude válida e gravada. A Dohko vai responder com o Claude."; changed=1
+      if [ -n "$(get_env OPENROUTER_API_KEY)" ]; then echo "   (Há também uma chave do OpenRouter gravada; ela tem preferência. Para usar só o Claude, apague OPENROUTER_API_KEY do .env.)"; fi
+    else echo "   ✗ A Anthropic recusou a chave (HTTP $code). Nada foi gravado. Recebi $(peek "$REPLY")."
+      echo "     Confira se copiou a chave inteira e se há créditos em console.anthropic.com → Billing."; fi ;;
+  sk-or-*)
+    code=$(http_code -H "Authorization: Bearer $REPLY" https://openrouter.ai/api/v1/key)
+    if [ "$code" = "200" ]; then set_env OPENROUTER_API_KEY "$REPLY"; echo "   ✓ Chave do OpenRouter válida e gravada."; changed=1
+    else echo "   ✗ O OpenRouter recusou a chave (HTTP $code). Nada foi gravado. Recebi $(peek "$REPLY")."; fi ;;
+  *) echo "   ✗ Recebi $(peek "$REPLY"), que não parece chave do Claude (sk-ant-) nem do OpenRouter (sk-or-). Nada foi gravado." ;;
+esac
 
 echo ""
 echo "== 2/6 Pagamentos: Stripe (chave atual: $(status_of STRIPE_SECRET_KEY)) =="

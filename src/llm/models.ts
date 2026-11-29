@@ -86,6 +86,21 @@ export const DEFAULT_MODELS: ModelInfo[] = [
   },
 ];
 
+/**
+ * Catálogo quando a Dohko usa a chave da Anthropic direto (sem OpenRouter): só modelos Claude.
+ * IDs da API da Anthropic; preços iguais aos do catálogo do OpenRouter (repasse sem acréscimo).
+ */
+export const ANTHROPIC_MODELS: ModelInfo[] = [
+  { ...DEFAULT_MODELS.find((m) => m.id === "claude-haiku")!, providerModel: "claude-haiku-5-5" },
+  { ...DEFAULT_MODELS.find((m) => m.id === "claude-sonnet")!, providerModel: "claude-sonnet-5-5" },
+];
+export const ANTHROPIC_TIER_DEFAULT: Record<Tier | "build", string> = {
+  fast: "claude-haiku",
+  balanced: "claude-sonnet",
+  deep: "claude-sonnet",
+  build: "claude-sonnet",
+};
+
 /** Qual modelo o Dohko One usa para cada nível. */
 export const TIER_DEFAULT: Record<Tier | "build", string> = {
   fast: "claude-haiku",

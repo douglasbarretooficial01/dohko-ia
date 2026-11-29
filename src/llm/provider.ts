@@ -123,6 +123,105 @@ export class OpenRouterProvider implements LLMProvider {
 }
 
 // ---------------------------------------------------------------------------
+// Anthropic direto: a Dohko responde com o Claude, sem intermediário.
+// ---------------------------------------------------------------------------
+
+/** Converte as mensagens (formato OpenAI) para a API de Mensagens da Anthropic. */
+export function toAnthropic(messages: ChatMsg[]) {
+  const system = messages.filter((m) => m.role === "system").map(msgText).join("\n\n");
+  const out: { role: "user" | "assistant"; content: unknown[] }[] = [];
+  for (const m of messages) {
+    if (m.role === "system") continue;
+    const parts =
+      typeof m.content === "string"
+        ? [{ type: "text", text: m.content }]
+        : m.content.map((p) => {
+            if (p.type === "text") return { type: "text", text: p.text };
+            const data = p.image_url.url.match(/^data:([^;]+);base64,(.*)$/);
+            return data
+              ? { type: "image", source: { type: "base64", media_type: data[1], data: data[2] } }
+              : { type: "image", source: { type: "url", url: p.image_url.url } };
+          });
+    const nonEmpty = parts.filter((p) => !(p.type === "text" && !(p as { text: string }).text));
+    if (!nonEmpty.length) continue;
+    // a API exige alternância usuário/assistente: junta mensagens seguidas do mesmo papel
+    const prev = out.at(-1);
+    if (prev && prev.role === m.role) prev.content.push(...nonEmpty);
+    else out.push({ role: m.role, content: nonEmpty });
+  }
+  if (out[0]?.role === "assistant") out.unshift({ role: "user", content: [{ type: "text", text: "(início da conversa)" }] });
+  return { system, messages: out };
+}
+
+export class AnthropicProvider implements LLMProvider {
+  name = "anthropic";
+
+  constructor(private apiKey: string, private baseUrl = "https://api.anthropic.com/v1") {}
+
+  async stream(opts: StreamOptions, onDelta: (t: string) => void): Promise<StreamResult> {
+    const { system, messages } = toAnthropic(opts.messages);
+    const res = await fetch(`${this.baseUrl}/messages`, {
+      method: "POST",
+      signal: opts.signal,
+      headers: {
+        "x-api-key": this.apiKey,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: opts.model,
+        max_tokens: opts.maxTokens ?? 8_000,
+        ...(system ? { system } : {}),
+        messages,
+        stream: true,
+      }),
+    });
+    if (!res.ok || !res.body) {
+      const body = await res.text().catch(() => "");
+      throw new ProviderError(`Anthropic ${res.status}: ${body.slice(0, 300)}`, res.status);
+    }
+
+    let output = "";
+    let input = 0;
+    let outputTokens = 0;
+    let gotUsage = false;
+    const decoder = new TextDecoder();
+    let buf = "";
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      buf += decoder.decode(chunk, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("data:")) continue; // linhas "event: ..." repetem o tipo que já vem no JSON
+        let json: any;
+        try {
+          json = JSON.parse(line.slice(5).trim());
+        } catch {
+          continue;
+        }
+        if (json.type === "error") throw new ProviderError(`Anthropic: ${json.error?.message ?? "erro"}`);
+        if (json.type === "message_start") {
+          const u = json.message?.usage ?? {};
+          input = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+          outputTokens = u.output_tokens ?? 0;
+          gotUsage = true;
+        } else if (json.type === "content_block_delta" && json.delta?.type === "text_delta" && json.delta.text) {
+          output += json.delta.text;
+          onDelta(json.delta.text);
+        } else if (json.type === "message_delta" && json.usage) {
+          outputTokens = json.usage.output_tokens ?? outputTokens;
+          gotUsage = true;
+        }
+      }
+    }
+    return gotUsage
+      ? { inputTokens: input || approxInputTokens(opts.messages), outputTokens: outputTokens || approxTokens(output) }
+      : { inputTokens: approxInputTokens(opts.messages), outputTokens: approxTokens(output) };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Modo simulado: roda sem chave nenhuma (desenvolvimento, demonstração, testes)
 // ---------------------------------------------------------------------------
 
@@ -154,7 +253,7 @@ export class MockProvider implements LLMProvider {
 
 function mockAnswer(question: string, model: string) {
   return [
-    `**Modo simulado** (modelo \`${model}\`). Configure a variável \`OPENROUTER_API_KEY\` para respostas reais.`,
+    `**Modo simulado** (modelo \`${model}\`): a IA ainda não está ligada. Rode \`sh scripts/configurar.sh\` e cole a chave do Claude (console.anthropic.com) ou do OpenRouter para respostas reais.`,
     "",
     `Você perguntou: _${question.slice(0, 200)}_`,
     "",

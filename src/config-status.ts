@@ -30,11 +30,16 @@ export function buildConfigStatus(i: StatusInput): StatusItem[] {
   return [
     {
       key: "ai",
-      label: "IA de verdade (OpenRouter)",
-      ok: i.providerName === "openrouter",
+      label: "IA de verdade (Claude ou OpenRouter)",
+      ok: i.providerName === "openrouter" || i.providerName === "anthropic",
       required: true,
-      detail: i.providerName === "openrouter" ? "Respostas vêm dos modelos reais." : "Modo simulado: respostas e apps de exemplo, sem custo.",
-      howTo: "Crie uma chave em openrouter.ai/keys e rode: sh scripts/configurar.sh",
+      detail:
+        i.providerName === "openrouter"
+          ? "Respostas vêm dos modelos reais (Claude, GPT e Gemini, pelo OpenRouter)."
+          : i.providerName === "anthropic"
+            ? "Respostas vêm do Claude, direto da Anthropic."
+            : "Modo simulado: respostas e apps de exemplo, sem custo.",
+      howTo: "Crie uma chave em console.anthropic.com (Claude) ou openrouter.ai/keys e rode: sh scripts/configurar.sh",
     },
     {
       key: "stripe",

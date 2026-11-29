@@ -69,3 +69,84 @@ describe("OpenRouterProvider", () => {
     await expect(p().stream({ model: "x", messages: [] }, () => {})).rejects.toBeInstanceOf(ProviderError);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Anthropic direto
+// ---------------------------------------------------------------------------
+import { AnthropicProvider, toAnthropic } from "../src/llm/provider.js";
+
+describe("AnthropicProvider", () => {
+  let srv: Server;
+  let url = "";
+  let seen: { headers: Record<string, unknown>; body: any } | null = null;
+  let fail = false;
+  beforeAll(async () => {
+    srv = createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        seen = { headers: req.headers, body: JSON.parse(body) };
+        if (fail) {
+          res.writeHead(401, { "content-type": "application/json" });
+          return res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }));
+        }
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        const ev = (type: string, data: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
+        const chunks = [
+          ev("message_start", { message: { usage: { input_tokens: 40, cache_read_input_tokens: 10, output_tokens: 1 } } }),
+          ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } }),
+          ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: "Olá" } }),
+          ev("ping", {}),
+          ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: ", Douglas" } }).slice(0, 30),
+          ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: ", Douglas" } }).slice(30),
+          ev("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 7 } }),
+          ev("message_stop", {}),
+        ];
+        let i = 0;
+        const tick = () => (i < chunks.length ? (res.write(chunks[i++]), setTimeout(tick, 3)) : res.end());
+        tick();
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, r));
+    url = `http://127.0.0.1:${(srv.address() as any).port}`;
+  });
+  afterAll(() => srv.close());
+
+  it("streaming: junta os deltas (mesmo partidos), soma tokens com cache e manda os cabeçalhos certos", async () => {
+    fail = false;
+    let out = "";
+    const r = await new AnthropicProvider("sk-ant-test", url).stream(
+      { model: "claude-sonnet-5-5", messages: [{ role: "system", content: "Seja breve." }, { role: "user", content: "oi" }], maxTokens: 300 },
+      (t) => (out += t),
+    );
+    expect(out).toBe("Olá, Douglas");
+    expect(r).toEqual({ inputTokens: 50, outputTokens: 7 });
+    expect(seen!.headers["x-api-key"]).toBe("sk-ant-test");
+    expect(seen!.headers["anthropic-version"]).toBe("2023-06-01");
+    expect(seen!.body).toMatchObject({ model: "claude-sonnet-5-5", max_tokens: 300, system: "Seja breve.", stream: true });
+    expect(seen!.body.messages).toEqual([{ role: "user", content: [{ type: "text", text: "oi" }] }]);
+  });
+
+  it("chave recusada vira ProviderError com o status (nada é cobrado: o chat libera a reserva)", async () => {
+    fail = true;
+    await expect(new AnthropicProvider("ruim", url).stream({ model: "x", messages: [{ role: "user", content: "oi" }] }, () => {})).rejects.toMatchObject({
+      status: 401,
+    });
+  });
+
+  it("converte imagens e garante alternância de papéis", () => {
+    const r = toAnthropic([
+      { role: "system", content: "A" },
+      { role: "assistant", content: "Olá!" },
+      { role: "user", content: [{ type: "text", text: "veja" }, { type: "image_url", image_url: { url: "data:image/png;base64,QUJD" } }] },
+      { role: "user", content: "e então?" },
+    ]);
+    expect(r.system).toBe("A");
+    expect(r.messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(r.messages[2].content).toEqual([
+      { type: "text", text: "veja" },
+      { type: "image", source: { type: "base64", media_type: "image/png", data: "QUJD" } },
+      { type: "text", text: "e então?" },
+    ]);
+  });
+});

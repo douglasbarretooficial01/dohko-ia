@@ -23,7 +23,7 @@ TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test   
 
 Sempre rode typecheck (API e web) e a suíte completa com `TEST_DATABASE_URL` antes de dizer que algo está pronto. Sem `TEST_DATABASE_URL`, os testes de integração são pulados silenciosamente.
 
-Sem `OPENROUTER_API_KEY`, o app roda em **modo simulado** (`MockProvider`): respostas e apps de exemplo, sem custo. Os testes usam o mock.
+Provedor de IA ao subir: `OPENROUTER_API_KEY` (Claude, GPT, Gemini) > `ANTHROPIC_API_KEY` (só Claude, catálogo `ANTHROPIC_MODELS`) > modo simulado. Sem nenhuma das duas, o app roda em **modo simulado** (`MockProvider`): respostas e apps de exemplo, sem custo. Os testes usam o mock.
 
 ## Arquitetura
 
@@ -39,7 +39,7 @@ src/
   sdk/                 window.dohko injetado nos apps (enviar, listar, pix, qrcode, whatsapp); pix.ts = BR Code do Banco Central
   audit.ts             histórico de auditoria do workspace
   credits/             motor de créditos (pricing, engine, repo em memória e Postgres)
-  llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter + mock), prompts.ts
+  llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter, Anthropic direto e mock), prompts.ts
   billing/stripe.ts    checkout, recarga, webhooks
   uploads.ts           extração de PDF/DOCX/XLSX/CSV/texto e imagens
   config-status.ts     checklist "pronto para vender" (GET /api/admin/status, nunca devolve valores de chaves)

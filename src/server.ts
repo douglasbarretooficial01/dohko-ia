@@ -9,8 +9,8 @@ import { migrate } from "./db/migrate.js";
 import { createPool } from "./db/pool.js";
 import { env, stripePrices } from "./env.js";
 import { startJobs } from "./jobs.js";
-import { DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
-import { MockProvider, OpenRouterProvider } from "./llm/provider.js";
+import { ANTHROPIC_MODELS, ANTHROPIC_TIER_DEFAULT, DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
+import { AnthropicProvider, MockProvider, OpenRouterProvider } from "./llm/provider.js";
 import { ResendMailer } from "./mail.js";
 import { ssoProvidersFromEnv } from "./routes/sso.js";
 import { buildConfigStatus } from "./config-status.js";
@@ -20,11 +20,19 @@ CONFIG.usdToBrl = env.USD_TO_BRL;
 const pool = createPool(env.DATABASE_URL);
 await migrate(pool);
 
+// Provedor de IA: OpenRouter (vários fornecedores) > Anthropic direto (só Claude) > modo simulado
+const anthropicOnly = !env.OPENROUTER_API_KEY && !!env.ANTHROPIC_API_KEY;
+const provider = env.OPENROUTER_API_KEY
+  ? new OpenRouterProvider(env.OPENROUTER_API_KEY, env.APP_URL)
+  : env.ANTHROPIC_API_KEY
+    ? new AnthropicProvider(env.ANTHROPIC_API_KEY)
+    : new MockProvider();
+const baseModels = anthropicOnly ? ANTHROPIC_MODELS : DEFAULT_MODELS;
+const baseTiers = anthropicOnly ? ANTHROPIC_TIER_DEFAULT : TIER_DEFAULT;
 const catalog = new ModelCatalog(
-  env.DOHKO_MODELS ? JSON.parse(env.DOHKO_MODELS) : DEFAULT_MODELS,
-  env.DOHKO_TIER_DEFAULT ? { ...TIER_DEFAULT, ...JSON.parse(env.DOHKO_TIER_DEFAULT) } : TIER_DEFAULT,
+  env.DOHKO_MODELS ? JSON.parse(env.DOHKO_MODELS) : baseModels,
+  env.DOHKO_TIER_DEFAULT ? { ...baseTiers, ...JSON.parse(env.DOHKO_TIER_DEFAULT) } : baseTiers,
 );
-const provider = env.OPENROUTER_API_KEY ? new OpenRouterProvider(env.OPENROUTER_API_KEY, env.APP_URL) : new MockProvider();
 
 const engine = new CreditEngine(new PostgresRepo(pool));
 const app = buildApp({
@@ -58,7 +66,7 @@ const app = buildApp({
   webDir: join(dirname(fileURLToPath(import.meta.url)), "../web/dist"),
 });
 
-app.log.info(`provedor de IA: ${provider.name}${provider.name === "mock" ? " (modo simulado — defina OPENROUTER_API_KEY)" : ""}`);
+app.log.info(`provedor de IA: ${provider.name}${provider.name === "mock" ? " (modo simulado — rode sh scripts/configurar.sh e cole a chave do Claude ou do OpenRouter)" : ""}`);
 
 const timer = env.JOBS_ENABLED ? startJobs(pool, engine) : undefined;
 

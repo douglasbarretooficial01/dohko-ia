@@ -43,11 +43,14 @@ No `.env`, coloque seu e-mail em `ADMIN_EMAILS=voce@empresa.com` (vários separa
 
 ### Ligar a IA de verdade
 
-1. Crie uma conta em [openrouter.ai](https://openrouter.ai), adicione créditos e gere uma chave em [openrouter.ai/keys](https://openrouter.ai/keys).
-2. No `.env`, preencha `OPENROUTER_API_KEY=sk-or-...`.
-3. Aplique: `docker compose up -d`.
+Escolha uma das duas chaves e rode `sh scripts/configurar.sh` (passo 1/6):
 
-Uma única chave do OpenRouter dá acesso a todos os modelos. O OpenRouter informa o custo real de cada resposta, e é esse valor que o motor de créditos cobra (com a margem configurada).
+- **Claude direto** ([console.anthropic.com](https://console.anthropic.com): *Billing* para colocar créditos, *API Keys* para criar a chave `sk-ant-…`). A Dohko responde só com Claude Haiku e Claude Sonnet.
+- **OpenRouter** ([openrouter.ai/keys](https://openrouter.ai/keys), chave `sk-or-…`): Claude, GPT e Gemini numa conta só, com o roteador Dohko One escolhendo entre todos.
+
+A assinatura Claude Pro/Max não serve aqui: apps precisam de uma chave de API, paga por uso.
+
+Com o OpenRouter, uma única chave dá acesso a todos os modelos. O OpenRouter informa o custo real de cada resposta, e é esse valor que o motor de créditos cobra (com a margem configurada).
 
 ### Recuperação de senha (e-mail)
 
