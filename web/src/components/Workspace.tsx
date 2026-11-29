@@ -48,7 +48,9 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<LiveMessage[]>([]);
   const [input, setInput] = useState("");
-  const [model, setModel] = useState(() => localStorageGet("dohko:model") ?? "auto");
+  const [savedModel, setModel] = useState(() => localStorageGet("dohko:model") ?? "auto");
+  // modelo salvo que não existe mais no catálogo atual (ex.: trocou OpenRouter por Claude direto) volta para o Dohko One
+  const model = savedModel === "auto" || models.models.some((x) => x.id === savedModel) ? savedModel : "auto";
   const [busy, setBusy] = useState(false);
   const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string } | null>(null);
   const [notice, setNotice] = useState<{ kind: "credits" | "error"; text: string } | null>(null);
@@ -185,6 +187,12 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
           kind: "credits",
           text: `Créditos insuficientes: este pedido deve custar cerca de ${fmt(e.data.needed)} e você tem ${fmt(e.data.available)}.`,
         });
+      } else if (e instanceof ApiError && e.code === "MODELO_DESCONHECIDO") {
+        chooseModel("auto");
+        setMessages((ms) => ms.filter((m) => m.id !== tempUser.id));
+        setInput(content);
+        setFiles(sentFiles);
+        setNotice({ kind: "error", text: "O modelo escolhido não está disponível. Voltei para o Dohko One; envie de novo." });
       } else if (!(e instanceof DOMException && e.name === "AbortError")) {
         setNotice({ kind: "error", text: "Não foi possível falar com o servidor." });
       }
