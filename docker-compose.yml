@@ -11,7 +11,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "127.0.0.1:5432:5432"   # só acessível da própria máquina
+      - "127.0.0.1:${DB_PORT:-5432}:5432"   # só acessível da própria máquina
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dohko"]
       interval: 5s
@@ -27,7 +27,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${API_PORT:-3000}:3000"
 
 volumes:
   pgdata:
