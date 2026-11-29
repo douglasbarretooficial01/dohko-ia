@@ -15,6 +15,8 @@ import { existsSync } from "node:fs";
 import type { ModelCatalog } from "./llm/models.js";
 import type { LLMProvider } from "./llm/provider.js";
 import { userRoutes } from "./routes/user.js";
+import { appDataPublicRoutes } from "./routes/appdata.js";
+import { injectSdk, sdkTags } from "./sdk/source.js";
 import type { Mailer } from "./mail.js";
 import type { SsoProviderConfig } from "./routes/sso.js";
 import type { StatusItem } from "./config-status.js";
@@ -229,6 +231,8 @@ export function buildApp(d: AppDeps) {
   // Servidos com CSP "sandbox": o app roda numa origem isolada, sem acesso à sessão
   // nem às rotas /api de quem estiver logado na Dohko.
 
+  app.register(async (scope) => appDataPublicRoutes(scope, { pool: d.pool, sessionSecret: d.sessionSecret }));
+
   app.get("/p/:slug", async (req, reply) => {
     const { slug } = z.object({ slug: z.string().max(80) }).parse(req.params);
     const r = await d.pool.query("select published_html from conversations where published_slug = $1", [slug]);
@@ -242,7 +246,8 @@ export function buildApp(d: AppDeps) {
         .code(404)
         .send(`<!DOCTYPE html><meta charset="utf-8"><title>App não encontrado</title><body style="font-family:system-ui;background:#0b0d12;color:#e8eaf0;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>App não encontrado</h1><p>Este link não existe ou foi despublicado.</p><a style="color:#f5b301" href="/">Criar o seu com a Dohko IA</a></div>`);
     }
-    return reply.header("cache-control", "public, max-age=60").send(r.rows[0].published_html);
+    const html = injectSdk(r.rows[0].published_html, sdkTags(`/apps/live/${slug}`, "live"));
+    return reply.header("cache-control", "public, max-age=60").send(html);
   });
 
   // ---------- Front (SPA) ----------

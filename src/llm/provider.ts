@@ -167,9 +167,9 @@ function mockAnswer(question: string, model: string) {
 }
 
 function mockApp(prompt: string) {
-  const safe = prompt.replace(/[<>&"]/g, "").slice(0, 120);
+  const safe = prompt.replace(/[<>&"`$\\]/g, "").slice(0, 120);
   return [
-    "Criei a primeira versão do app. Ele está na prévia ao lado.",
+    "Criei um app de exemplo com formulário que salva de verdade (veja na aba **Dados**) e pagamento por Pix.",
     "",
     "```html",
     `<!DOCTYPE html>
@@ -178,23 +178,49 @@ function mockApp(prompt: string) {
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>App Dohko</title>
 <style>
-  body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh}
-  .card{background:#1e293b;padding:32px;border-radius:16px;max-width:520px;box-shadow:0 10px 40px #0006}
-  h1{margin:0 0 8px;color:#fbbf24} button{background:#fbbf24;border:0;padding:10px 18px;border-radius:8px;font-weight:600;cursor:pointer}
-  ul{padding-left:18px}
+  body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;min-height:100vh;padding:16px}
+  .card{background:#1e293b;padding:28px;border-radius:16px;max-width:520px;width:100%;box-shadow:0 10px 40px #0006}
+  h1{margin:0 0 6px;color:#fbbf24;font-size:22px} label{display:block;margin:12px 0 4px;font-size:14px;color:#94a3b8}
+  input,textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font:inherit}
+  button{background:#fbbf24;border:0;padding:11px 18px;border-radius:8px;font-weight:700;cursor:pointer;margin-top:14px}
+  button:disabled{opacity:.6} .msg{margin-top:12px;font-size:14px} .ok{color:#4ade80} .erro{color:#f87171}
+  .pix{margin-top:22px;border-top:1px solid #334155;padding-top:16px;text-align:center} #qr{background:#fff;display:inline-block;padding:8px;border-radius:8px;width:180px}
+  code{display:block;word-break:break-all;font-size:11px;color:#94a3b8;margin-top:8px}
 </style>
 </head>
 <body>
   <div class="card">
-    <h1>App de exemplo</h1>
-    <p>Pedido: <em>${safe}</em></p>
-    <p>Modo simulado. Configure <code>OPENROUTER_API_KEY</code> para gerar apps de verdade.</p>
-    <input id="t" placeholder="Nova tarefa" style="padding:9px;border-radius:8px;border:0;width:60%">
-    <button onclick="add()">Adicionar</button>
-    <ul id="l"></ul>
+    <h1>Fale com a gente</h1>
+    <p style="margin:0;color:#94a3b8">Pedido: <em>${safe}</em> · modo simulado (configure a chave do OpenRouter para apps sob medida)</p>
+    <form id="f">
+      <label>Nome</label><input name="nome" required>
+      <label>WhatsApp</label><input name="whatsapp" required placeholder="(11) 99999-9999">
+      <label>Mensagem</label><textarea name="mensagem" rows="3"></textarea>
+      <button id="b">Enviar</button>
+      <div id="m" class="msg"></div>
+    </form>
+    <div class="pix">
+      <strong>Pague com Pix</strong>
+      <div><div id="qr"></div></div>
+      <code id="codigo"></code>
+      <button type="button" id="copiar">Copiar código Pix</button>
+    </div>
   </div>
 <script>
-  function add(){const v=document.getElementById('t').value.trim();if(!v)return;const li=document.createElement('li');li.textContent=v;document.getElementById('l').appendChild(li);document.getElementById('t').value=''}
+  const CONFIG = { chavePix: "contato@suaempresa.com.br", nome: "Sua Empresa", cidade: "Sao Paulo", valor: 49.9 };
+  const f = document.getElementById("f"), b = document.getElementById("b"), m = document.getElementById("m");
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); b.disabled = true; m.textContent = "Enviando…"; m.className = "msg";
+    try {
+      await dohko.enviar("contatos", Object.fromEntries(new FormData(f)));
+      m.textContent = "Recebemos sua mensagem!"; m.className = "msg ok"; f.reset();
+    } catch (err) { m.textContent = err.message; m.className = "msg erro"; }
+    b.disabled = false;
+  });
+  const codigo = dohko.pix({ chave: CONFIG.chavePix, nome: CONFIG.nome, cidade: CONFIG.cidade, valor: CONFIG.valor });
+  dohko.qrcode("#qr", codigo, 180);
+  document.getElementById("codigo").textContent = codigo;
+  document.getElementById("copiar").onclick = async () => { try { await navigator.clipboard.writeText(codigo); document.getElementById("copiar").textContent = "Copiado ✓"; } catch {} };
 </script>
 </body>
 </html>`,

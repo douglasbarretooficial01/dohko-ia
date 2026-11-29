@@ -35,6 +35,8 @@ src/
   routes/experts.ts    especialistas e base de conhecimento
   routes/team.ts       convites, membros, limites por pessoa, troca de workspace
   routes/sso.ts        login corporativo OIDC (Google Workspace / Microsoft 365) e configuração por domínio
+  routes/appdata.ts    dados dos apps do construtor: público /apps/{test|live}/… (envia; só lê "publico_*") e painel do dono /api/conversations/:id/data
+  sdk/                 window.dohko injetado nos apps (enviar, listar, pix, qrcode, whatsapp); pix.ts = BR Code do Banco Central
   audit.ts             histórico de auditoria do workspace
   credits/             motor de créditos (pricing, engine, repo em memória e Postgres)
   llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter + mock), prompts.ts
@@ -58,6 +60,7 @@ test/                  vitest; fixtures em test/fixtures
 - **Business** (`isBusinessPlan`): privacidade reforçada (OpenRouter com `provider: { data_collection: "deny", zdr: true }`), limite mensal de créditos por pessoa (402 `LIMITE_DO_MEMBRO`), auditoria (`GET /api/audit`, só dono) e login corporativo. Recursos Business fora do plano respondem 403 `RECURSO_DO_BUSINESS`. A auditoria grava sempre (todos os planos); só a visualização é do Business.
 - **Login corporativo**: só aceita e-mail comprovado pelo provedor (Google `email_verified` + `hd`; Microsoft UPN de conta corporativa, conta pessoal recusada). Um workspace só reivindica o domínio que o **dono comprovou entrando pelo login corporativo**; domínios pessoais (gmail, outlook…) nunca. Com "obrigatório", e-mails do domínio não entram nem se cadastram com senha e não recebem link de redefinição. Estado e PKCE em cookie assinado de 10 minutos.
 - **Apps publicados** (`/p/:slug`) são servidos com `Content-Security-Policy: sandbox` sem `allow-same-origin`. Nunca adicione `allow-same-origin` (o app publicado passaria a poder usar a sessão de quem está logado).
+- **Dados dos apps**: qualquer visitante pode ENVIAR registros; ler só coleções `publico_*` (o prompt proíbe dados pessoais nelas). Dono vê tudo no painel. Rotas públicas ficam fora do escopo `/api`, sem cookies, com CORS `*`; prévia usa chave HMAC por conversa e dados `test` separados dos `live`. Limites em `APP_DATA_LIMITS`.
 - **Isolamento**: toda consulta filtra por `workspace_id` da sessão; conversas também por `user_id`.
 - **Erros da API**: códigos em MAIÚSCULAS_COM_UNDERLINE em português (`SALDO_INSUFICIENTE`, `SOMENTE_DONO`), via `Object.assign(new Error(code), { statusCode })`. O front traduz para frases.
 - **Validação**: toda entrada com zod.

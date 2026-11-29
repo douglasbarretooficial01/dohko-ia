@@ -344,7 +344,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   return (
     <div className="build-split">
       {chat}
-      <Preview convId={convId} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} />
+      <Preview convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} />
     </div>
   );
 }

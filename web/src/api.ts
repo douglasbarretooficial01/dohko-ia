@@ -106,12 +106,24 @@ export interface Published {
   version: number;
   at: string;
 }
+export interface AppRecord {
+  id: string;
+  data: Record<string, unknown>;
+  created_at: string;
+}
+export interface AppData {
+  env: "test" | "live";
+  collections: { name: string; count: number; last_at: string }[];
+  collection: string | null;
+  records: AppRecord[];
+}
 export interface Conversation {
   id: string;
   kind: "chat" | "build";
   title: string;
   artifactHtml: string | null;
   artifactVersion: number;
+  dataApi: string | null;
   published: Published | null;
   expert: { id: string; name: string; emoji: string; description: string } | null;
   messages: Message[];
@@ -217,6 +229,12 @@ export const api = {
   remove: (id: string) => req("DELETE", `/api/conversations/${id}`),
   estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = []) =>
     req<{ model: { id: string; label: string }; reason: string; expected: number }>("POST", "/api/estimate", { conversationId, content, model, attachmentIds }),
+  appData: (id: string, env: "test" | "live", collection?: string) =>
+    req<AppData>("GET", `/api/conversations/${id}/data?env=${env}${collection ? `&collection=${encodeURIComponent(collection)}` : ""}`),
+  deleteRecord: (id: string, recordId: string) => req("DELETE", `/api/conversations/${id}/data/${recordId}`),
+  clearTestData: (id: string) => req<{ deleted: number }>("DELETE", `/api/conversations/${id}/data`),
+  appDataCsvUrl: (id: string, env: "test" | "live", collection: string) =>
+    `/api/conversations/${id}/data.csv?env=${env}&collection=${encodeURIComponent(collection)}`,
   publish: (id: string) => req<{ slug: string; url: string; version: number }>("POST", `/api/conversations/${id}/publish`),
   unpublish: (id: string) => req("DELETE", `/api/conversations/${id}/publish`),
   adminStatus: () =>

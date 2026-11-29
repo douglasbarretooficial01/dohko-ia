@@ -26,6 +26,7 @@
     "fastify": "^5.12.8",
     "mammoth": "^1.13.0",
     "pg": "^8.23.1",
+    "qrcode-generator": "^2.0.4",
     "stripe": "^23.2.0",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"

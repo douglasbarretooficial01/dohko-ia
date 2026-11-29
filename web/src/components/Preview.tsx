@@ -1,8 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type Published } from "../api";
+import { AppDataPanel } from "./AppDataPanel";
+
+/** Liga o app ao cofre de dados de teste (mesma ideia do link publicado, que usa o cofre "publicado"). */
+function withSdk(html: string, dataApi: string | null) {
+  if (!dataApi) return html;
+  const cfg = JSON.stringify({ api: location.origin + dataApi, mode: "test" }).replace(/</g, "\\u003c");
+  const tags = `<script>window.__DOHKO=${cfg};</script><script src="${location.origin}/sdk.js"></script>`;
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
+  return tags + html;
+}
 
 interface Props {
   convId: string;
+  dataApi: string | null;
   html: string | null;
   version: number;
   title: string;
@@ -11,9 +22,10 @@ interface Props {
   onPublished: (p: Published | null) => void;
 }
 
-export function Preview({ convId, html, version, title, building, published, onPublished }: Props) {
+export function Preview({ convId, dataApi, html: rawHtml, version, title, building, published, onPublished }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
-  const [tab, setTab] = useState<"preview" | "code">("preview");
+  const [tab, setTab] = useState<"preview" | "code" | "data">("preview");
+  const html = rawHtml ? withSdk(rawHtml, dataApi) : null;
   const [pubOpen, setPubOpen] = useState(false);
   const [pubBusy, setPubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -77,6 +89,7 @@ export function Preview({ convId, html, version, title, building, published, onP
       <header className="preview-head">
         <div className="seg">
           <button className={tab === "preview" ? "on" : ""} onClick={() => setTab("preview")}>Prévia</button>
+          <button className={tab === "data" ? "on" : ""} onClick={() => setTab("data")}>Dados</button>
           <button className={tab === "code" ? "on" : ""} onClick={() => setTab("code")}>Código</button>
         </div>
         {version > 0 && <span className="tag">versão {version}</span>}
@@ -113,13 +126,15 @@ export function Preview({ convId, html, version, title, building, published, onP
         </div>
       </header>
       <div className="preview-body">
-        {!html ? (
+        {tab === "data" ? (
+          <AppDataPanel convId={convId} published={!!published} />
+        ) : !html ? (
           <div className="preview-empty muted">
             <div className="preview-glyph">⚡</div>
             {building ? "Construindo a primeira versão do seu app…" : "A prévia do seu app aparece aqui."}
           </div>
         ) : tab === "code" ? (
-          <pre className="code">{html}</pre>
+          <pre className="code">{rawHtml}</pre>
         ) : (
           <div className={`frame-wrap ${device}`}>
             {/* sandbox: o app gerado roda isolado, sem acesso à sessão da Dohko */}

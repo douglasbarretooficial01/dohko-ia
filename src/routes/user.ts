@@ -10,6 +10,7 @@ import type { CreditEngine } from "../credits/engine.js";
 import { InsufficientCreditsError } from "../credits/engine.js";
 import { ceil2, creditsFor, realCostBRL } from "../credits/pricing.js";
 import type { ModelCatalog } from "../llm/models.js";
+import { appDataOwnerRoutes, previewApi } from "./appdata.js";
 import { BUILDER_SYSTEM, CHAT_SYSTEM, extractHtml, stripHtmlBlock } from "../llm/prompts.js";
 import { approxInputTokens, approxTokens, type ChatMsg, type ContentPart, type LLMProvider } from "../llm/provider.js";
 import { CONFIG } from "../credits/config.js";
@@ -351,6 +352,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       title: c.title,
       artifactHtml: c.artifact_html,
       artifactVersion: c.artifact_version,
+      dataApi: c.kind === "build" ? previewApi(d.sessionSecret, c.id) : null,
       published: c.published_slug ? { slug: c.published_slug, version: c.published_version, at: c.published_at } : null,
       expert: c.expert_id ? (await pool.query("select id, name, emoji, description from experts where id = $1", [c.expert_id])).rows[0] ?? null : null,
       messages: m.rows.map((r) => ({ ...r, attachments: byMsg.get(r.id) ?? [] })),
@@ -752,6 +754,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   });
 
   await expertRoutes(app, { pool, catalog });
+  await appDataOwnerRoutes(app, { pool });
   await teamRoutes(app, { pool, setSession, monthUsageSql: MONTH_USAGE_SQL });
   await ssoRoutes(app, {
     pool,
