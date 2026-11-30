@@ -403,3 +403,5 @@ a { color: var(--gold-text); }
 .appdata-table th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
 .appdata-table .nowrap { white-space: nowrap; }
 .appdata-head a.btn { color: inherit; text-decoration: none; }
+
+.form-ok{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:#e9f6ec;color:#216e39;font-size:14px}

@@ -20,6 +20,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
   const [form, setForm] = useState<ExpertInput>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const reload = () => api.experts().then(setList);
@@ -48,6 +49,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
   const save = async () => {
     setBusy(true);
     setError(null);
+    setSaved(null);
     try {
       if (editing === "new") {
         const { id } = await api.createExpert(form);
@@ -55,6 +57,8 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
       } else if (editing) {
         await api.updateExpert(editing.id, form);
         await open(editing.id);
+        setSaved("Alterações salvas.");
+        setTimeout(() => setSaved(null), 4000);
       }
       await reload();
       onChanged();
@@ -79,19 +83,29 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
     if (!editing || editing === "new") return;
     setBusy(true);
     setError(null);
+    setSaved(null);
+    let ok = 0;
     for (const f of Array.from(files)) {
       try {
         await api.uploadExpertFile(editing.id, f);
+        ok++;
       } catch (e) {
         setError(`"${f.name}": ${e instanceof ApiError ? e.code.replace(/_/g, " ").toLowerCase() : "erro"}`);
       }
     }
     await open(editing.id);
     await reload();
+    if (ok) {
+      setSaved(ok === 1 ? "Arquivo salvo na base de conhecimento." : `${ok} arquivos salvos na base de conhecimento.`);
+      setTimeout(() => setSaved(null), 4000);
+    }
     setBusy(false);
   };
 
-  const set = (k: keyof ExpertInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof ExpertInput) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    setSaved(null);
+    setForm({ ...form, [k]: e.target.value });
+  };
   const readOnly = editing !== null && editing !== "new" && !editing.canEdit;
 
   return (
@@ -192,6 +206,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
                     <input ref={fileRef} type="file" multiple hidden accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.json" onChange={(e) => e.target.files && upload(e.target.files)} />
                   </div>
                   <div className="meter"><i style={{ width: `${Math.min(100, (editing.knowledgeChars / editing.knowledgeLimit) * 100)}%` }} /></div>
+                  {editing.files.length > 0 && <p className="muted small">Os arquivos ficam salvos assim que são adicionados; o botão Salvar grava nome, descrição, instruções e modelo.</p>}
                   {editing.files.length === 0 && <p className="muted small">Adicione catálogos, tabelas de preço, políticas, FAQs, contratos-modelo… O especialista usa esses documentos para responder.</p>}
                   {editing.files.map((f) => (
                     <div key={f.id} className="kfile">
@@ -206,13 +221,14 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
               )}
 
               {error && <div className="form-error">{error}</div>}
+              {saved && !error && <div className="form-ok" role="status">✓ {saved}</div>}
               <div className="form-actions">
                 {editing !== "new" && <button className="btn primary" onClick={() => onStart(editing.id)}>Conversar com ele</button>}
                 <div className="spacer" />
                 {editing !== "new" && !readOnly && <button className="link danger" disabled={busy} onClick={remove}>Excluir</button>}
                 {!readOnly && (
                   <button className="btn gold" disabled={busy} onClick={save}>
-                    {busy ? "Salvando…" : editing === "new" ? "Criar especialista" : "Salvar"}
+                    {busy ? "Salvando…" : editing === "new" ? "Criar especialista" : saved === "Alterações salvas." ? "Salvo ✓" : "Salvar"}
                   </button>
                 )}
               </div>
