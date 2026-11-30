@@ -10,11 +10,13 @@ import { creditsFor, estimate, realCostBRL } from "./credits/pricing.js";
 import { createPlanCheckout, createTopupCheckout, handleStripeEvent, type BillingDeps } from "./billing/stripe.js";
 import cookie from "@fastify/cookie";
 import multipart from "@fastify/multipart";
+import { MAX_FILE_BYTES } from "./uploads.js";
 import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import type { ModelCatalog } from "./llm/models.js";
 import type { LLMProvider } from "./llm/provider.js";
 import { userRoutes } from "./routes/user.js";
+import { integrationRoutes } from "./routes/integrations.js";
 import { appDataPublicRoutes } from "./routes/appdata.js";
 import { injectSdk, sdkTags } from "./sdk/source.js";
 import type { Mailer } from "./mail.js";
@@ -207,10 +209,14 @@ export function buildApp(d: AppDeps) {
     return { stripe: d.stripe, pool: d.pool, engine: d.engine, prices: d.stripePrices ?? {}, appUrl: d.appUrl ?? "" };
   };
 
+  // ---------- Integração com outros apps da Dohko (x-api-key) ----------
+
+  app.register(async (scope) => integrationRoutes(scope, { pool: d.pool, engine: d.engine, catalog: d.catalog, provider: d.provider }));
+
   // ---------- App do usuário (/api) ----------
 
   app.register(async (scope) => {
-    await scope.register(multipart, { limits: { fileSize: 10 * 1024 * 1024, files: 1 } });
+    await scope.register(multipart, { limits: { fileSize: MAX_FILE_BYTES, files: 1 } });
     await userRoutes(scope, {
       pool: d.pool,
       engine: d.engine,
