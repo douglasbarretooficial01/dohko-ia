@@ -89,9 +89,8 @@ export function Auth({ onAuth, invite, resetToken, ssoError }: { onAuth: (me: Me
   return (
     <div className="auth">
       <div className="auth-hero">
-        <div className="brand">
-          <div className="logo-mark"><img src="/dohko-icone.png" alt="Dohko" /></div>
-          <span>Dohko IA</span>
+        <div className="auth-logo">
+          <img src="/dohko-logo.png" alt="Dohko Technology" />
         </div>
         <h1>
           A IA que trabalha
