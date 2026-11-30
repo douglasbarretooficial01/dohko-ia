@@ -191,6 +191,7 @@ export const api = {
   forgot: (email: string) => req<{ ok: true }>("POST", "/api/auth/forgot", { email }),
   resetInfo: (token: string) => req<{ email: string }>("GET", `/api/auth/reset/${token}`),
   resetPassword: (token: string, password: string) => req<Me>("POST", "/api/auth/reset", { token, password }),
+  changePassword: (currentPassword: string, newPassword: string) => req<{ ok: true }>("POST", "/api/account/password", { currentPassword, newPassword }),
   invite: (token: string) => req<{ workspaceName: string; inviter: string }>("GET", `/api/invites/${token}`),
   acceptInvite: (token: string) => req<{ workspaceId: string }>("POST", "/api/team/accept", { token }),
   switchWorkspace: (workspaceId: string) => req("POST", "/api/workspaces/switch", { workspaceId }),

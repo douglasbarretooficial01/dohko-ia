@@ -267,6 +267,24 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     return me(r.user_id, m.rows[0].workspace_id);
   });
 
+  // Troca de senha com a sessão aberta: confere a senha atual, derruba as outras sessões e mantém esta
+  app.post("/api/account/password", async (req, reply) => {
+    const b = z
+      .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, "A senha precisa de pelo menos 8 caracteres") })
+      .parse(req.body);
+    const { uid, wid } = req.session!;
+    const u = await pool.query("select email, password_hash from users where id = $1", [uid]);
+    if (!u.rowCount) throw err(401, "SESSAO_INVALIDA");
+    if (await ssoRequiredFor(pool, u.rows[0].email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
+    if (!(await verifyPassword(b.currentPassword, u.rows[0].password_hash))) throw err(400, "SENHA_ATUAL_INCORRETA");
+    if (b.currentPassword === b.newPassword) throw err(400, "SENHA_IGUAL_A_ATUAL");
+    await pool.query("update users set password_hash = $2, password_changed_at = now() where id = $1", [uid, await hashPassword(b.newPassword)]);
+    await pool.query("update password_resets set used_at = now() where user_id = $1 and used_at is null", [uid]); // links pendentes deixam de valer
+    await audit(pool, wid, uid, "account.password_changed", u.rows[0].email);
+    setSession(reply, uid, wid);
+    return { ok: true };
+  });
+
   app.post("/api/auth/logout", async (_req, reply) => {
     reply.clearCookie(COOKIE, { path: "/" });
     return { ok: true };

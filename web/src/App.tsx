@@ -4,6 +4,7 @@ import { AdminPanel } from "./components/AdminPanel";
 import { Auth } from "./components/Auth";
 import { ExpertsModal } from "./components/ExpertsModal";
 import { TeamModal } from "./components/TeamModal";
+import { PasswordModal } from "./components/PasswordModal";
 import { PlansModal } from "./components/PlansModal";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace } from "./components/Workspace";
@@ -26,6 +27,7 @@ export function App() {
   const [experts, setExperts] = useState<ExpertSummary[]>([]);
   const [expertsOpen, setExpertsOpen] = useState<{ id?: string | null } | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [invite] = useState(() => new URLSearchParams(location.search).get("convite"));
   const [resetToken, setResetToken] = useState(() => new URLSearchParams(location.search).get("redefinir"));
   const [ssoError] = useState(() => new URLSearchParams(location.search).get("sso_erro"));
@@ -150,6 +152,10 @@ export function App() {
           setMenuOpen(false);
         }}
         onSwitchWorkspace={switchWorkspace}
+        onPassword={() => {
+          setPasswordOpen(true);
+          setMenuOpen(false);
+        }}
       />
       <div className="backdrop" onClick={() => setMenuOpen(false)} />
       <main className="main">
@@ -193,6 +199,7 @@ export function App() {
         />
       )}
       {teamOpen && <TeamModal me={me} onClose={() => setTeamOpen(false)} />}
+      {passwordOpen && <PasswordModal onClose={() => setPasswordOpen(false)} onDone={() => { setPasswordOpen(false); flash("Senha alterada. Outros aparelhos conectados vão pedir login de novo."); }} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );

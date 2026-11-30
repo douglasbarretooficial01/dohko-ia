@@ -16,9 +16,10 @@ interface Props {
   onExperts: () => void;
   onTeam: () => void;
   onSwitchWorkspace: (id: string) => void;
+  onPassword: () => void;
 }
 
-export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace }: Props) {
+export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
   const chats = convs.filter((c) => c.kind === "chat");
   const apps = convs.filter((c) => c.kind === "build");
   const b = me.balance;
@@ -107,7 +108,10 @@ export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlan
             <span className="muted small">{me.workspace.name}</span>
           )}
         </div>
-        <button className="link small" onClick={onLogout}>Sair</button>
+        <div className="user-actions">
+          <button className="link small" onClick={onPassword} title="Trocar a senha">Senha</button>
+          <button className="link small" onClick={onLogout}>Sair</button>
+        </div>
       </div>
     </aside>
   );

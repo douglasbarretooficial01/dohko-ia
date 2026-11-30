@@ -111,6 +111,11 @@ a { color: var(--gold-text); }
 .credit-rows { display: grid; gap: 2px; color: var(--muted); }
 .user-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); display: grid; place-items: center; font-weight: 700; }
+.user-actions { display: flex; gap: 10px; }
+.password-modal { width: min(420px, 100%); display: grid; gap: 14px; }
+.password-modal label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.password-modal input { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none; }
+.password-modal input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px #e8702a22; }
 .user-info { flex: 1; display: grid; line-height: 1.25; min-width: 0; }
 .user-info strong, .user-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

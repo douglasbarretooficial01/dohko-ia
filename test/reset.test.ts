@@ -99,6 +99,31 @@ describe.skipIf(!DB)("recuperação de senha", () => {
     expect(sent.length - before).toBe(3);
   });
 
+  it("troca de senha logado: confere a atual, mantém esta sessão e derruba as outras", async () => {
+    const login = async (password: string) => post("/api/auth/login", { email: "douglas@dohko.com", password });
+    const cookieOf = (r: Awaited<ReturnType<typeof post>>) => String(r.headers["set-cookie"]).split(";")[0];
+    const me = (cookie: string) => app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
+    const a = cookieOf(await login("senha-nova-123"));
+    const other = cookieOf(await login("senha-nova-123"));
+    await new Promise((r) => setTimeout(r, 1100)); // iat em segundos: a troca precisa acontecer depois da emissão
+
+    expect((await post("/api/account/password", { currentPassword: "senha-nova-123", newPassword: "x" })).statusCode).toBe(401); // sem sessão
+    const wrong = await post("/api/account/password", { currentPassword: "errada-000", newPassword: "senha-troca-789" }, a);
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error).toBe("SENHA_ATUAL_INCORRETA");
+    expect((await post("/api/account/password", { currentPassword: "senha-nova-123", newPassword: "curta" }, a)).statusCode).toBe(400);
+    expect((await post("/api/account/password", { currentPassword: "senha-nova-123", newPassword: "senha-nova-123" }, a)).json().error).toBe("SENHA_IGUAL_A_ATUAL");
+
+    const ok = await post("/api/account/password", { currentPassword: "senha-nova-123", newPassword: "senha-troca-789" }, a);
+    expect(ok.statusCode).toBe(200);
+    expect((await me(cookieOf(ok))).statusCode).toBe(200); // esta sessão continua
+    expect((await me(other)).statusCode).toBe(401); // outras caem
+    expect((await login("senha-nova-123")).statusCode).toBe(401);
+    expect((await login("senha-troca-789")).statusCode).toBe(200);
+    const log = await pool.query("select action from audit_log where action = 'account.password_changed'");
+    expect(log.rowCount).toBe(1);
+  });
+
   it("sem provedor de e-mail, o link vai para o log (desenvolvimento)", async () => {
     const logs: string[] = [];
     const { LogMailer, resetEmail } = await import("../src/mail.js");

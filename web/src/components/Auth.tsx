@@ -212,11 +212,9 @@ export function Auth({ onAuth, invite, resetToken, ssoError }: { onAuth: (me: Me
         <button type="button" className="link" onClick={() => { setMode(mode === "signup" ? "login" : "signup"); setError(null); }}>
           {mode === "signup" ? "Já tenho conta" : "Criar uma conta"}
         </button>
-        {mode === "login" && (
-          <button type="button" className="link small" onClick={() => { setMode("forgot"); setError(null); }}>
-            Esqueci minha senha
-          </button>
-        )}
+        <button type="button" className="link small" onClick={() => { setMode("forgot"); setError(null); }}>
+          Esqueci minha senha
+        </button>
       </form>
       )}
     </div>
