@@ -33,7 +33,7 @@ export function ChangePassword({ me, onDone, onLogout }: { me: Me; onDone: (me: 
   return (
     <div className="auth single">
       <form className="auth-card" onSubmit={submit}>
-        <div className="logo-mark">D</div>
+        <img src="/dohko-logo.png" alt="Dohko Technology" style={{ height: 36, justifySelf: "start" }} />
         <h2>Crie sua senha</h2>
         <p className="muted small">
           Olá, {me.user.name.split(" ")[0]}! Você entrou na equipe <strong>{me.workspace.name}</strong> com uma senha provisória. Para continuar,
