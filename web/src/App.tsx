@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type ConvSummary, type ExpertSummary, type Me, type ModelInfo } from "./api";
 import { AdminPanel } from "./components/AdminPanel";
 import { Auth } from "./components/Auth";
+import { ChangePassword } from "./components/ChangePassword";
 import { ExpertsModal } from "./components/ExpertsModal";
 import { TeamModal } from "./components/TeamModal";
 import { PasswordModal } from "./components/PasswordModal";
@@ -57,7 +58,7 @@ export function App() {
   }, [flash]);
 
   useEffect(() => {
-    if (!me) return;
+    if (!me || me.mustChangePassword) return;
     api.models().then(setModels);
     refreshConvs();
     refreshExperts();
@@ -114,6 +115,18 @@ export function App() {
           setMe(m);
           if (resetToken) flash("Senha alterada. Você já está dentro.");
         }}
+      />
+    );
+
+  if (me.mustChangePassword)
+    return (
+      <ChangePassword
+        me={me}
+        onDone={(m) => {
+          setMe(m);
+          flash("Senha criada. Bem-vindo(a) à Dohko IA!");
+        }}
+        onLogout={logout}
       />
     );
 

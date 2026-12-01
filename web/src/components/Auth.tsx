@@ -4,6 +4,7 @@ import { api, ApiError, type Me } from "../api";
 const MESSAGES: Record<string, string> = {
   EMAIL_JA_CADASTRADO: "Este e-mail já tem conta. Entre com sua senha.",
   EMAIL_OU_SENHA_INVALIDOS: "E-mail ou senha incorretos.",
+  SENHA_PROVISORIA_EXPIRADA: "Sua senha provisória expirou (vale 7 dias). Peça uma nova a quem te convidou.",
   ENTRADA_INVALIDA: "Confira os campos: e-mail válido e senha com pelo menos 8 caracteres.",
   CONVITE_JA_USADO: "Este convite já foi usado. Peça um novo link.",
   CONVITE_EXPIRADO: "Este convite expirou. Peça um novo link.",

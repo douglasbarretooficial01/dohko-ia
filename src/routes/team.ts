@@ -1,4 +1,6 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { generateTempPassword, hashPassword } from "../auth.js";
+import { ssoRequiredFor } from "./sso.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
@@ -7,6 +9,10 @@ import { isBusinessPlan } from "../credits/plans.js";
 
 const err = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 export const INVITE_TTL_DAYS = 7;
+export const TEMP_PASSWORD_TTL_DAYS = 7;
+export const MAX_PEOPLE_PER_BATCH = 50;
+/** Contas novas com senha provisória por equipe a cada 24h (evita uso da Dohko para criar contas em massa). */
+export const MAX_PEOPLE_PER_DAY = 200;
 
 /** Valida um convite e devolve o workspace e o papel. Lança erro se inválido. */
 export async function checkInvite(db: pg.Pool | pg.PoolClient, token: string) {
@@ -58,7 +64,9 @@ export async function teamRoutes(
   app.get("/api/team", async (req) => {
     const { wid } = req.session!;
     const members = await pool.query(
-      `select u.id, u.name, u.email, m.role, m.created_at as joined_at, m.monthly_credit_limit as credit_limit from memberships m join users u on u.id = m.user_id
+      `select u.id, u.name, u.email, m.role, m.created_at as joined_at, m.monthly_credit_limit as credit_limit,
+              u.must_change_password as pending, u.temp_password_expires_at as temp_expires_at
+       from memberships m join users u on u.id = m.user_id
        where m.workspace_id = $1 order by m.created_at`,
       [wid],
     );
@@ -91,6 +99,96 @@ export async function teamRoutes(
     ]);
     await audit(pool, req.session!.wid, req.session!.uid, "invite.create", null, { role });
     return reply.code(201).send({ token, path: `/?convite=${token}`, role, expiresInDays: INVITE_TTL_DAYS });
+  });
+
+  // Cadastro direto com senha provisória (uma pessoa ou uma lista). A senha só aparece nesta resposta:
+  // no banco fica apenas o hash. No primeiro acesso a pessoa é obrigada a criar a própria senha.
+  app.post("/api/team/people", async (req, reply) => {
+    ownerOnly(req.role);
+    const { people, role } = z
+      .object({
+        people: z
+          .array(z.object({ name: z.string().trim().min(2).max(80), email: z.string().trim().toLowerCase().email() }))
+          .min(1)
+          .max(MAX_PEOPLE_PER_BATCH),
+        role: z.enum(["member", "owner"]).default("member"),
+      })
+      .parse(req.body);
+    const { wid, uid } = req.session!;
+    const today = await pool.query(
+      "select count(*)::int as n from audit_log where workspace_id = $1 and action = 'member.create' and created_at > now() - interval '24 hours'",
+      [wid],
+    );
+    if (today.rows[0].n + people.length > MAX_PEOPLE_PER_DAY) throw err(429, "LIMITE_DIARIO_DE_CADASTROS");
+    type Result = { name: string; email: string; status: "criado" | "adicionado" | "ja_e_membro" | "use_login_corporativo" | "repetido"; password?: string; expiresAt?: string };
+    const results: Result[] = [];
+    const seen = new Set<string>();
+    for (const p of people) {
+      if (seen.has(p.email)) {
+        results.push({ ...p, status: "repetido" });
+        continue;
+      }
+      seen.add(p.email);
+      if (await ssoRequiredFor(pool, p.email)) {
+        results.push({ ...p, status: "use_login_corporativo" });
+        continue;
+      }
+      const existing = await pool.query("select id, name from users where email = $1", [p.email]);
+      if (existing.rowCount) {
+        // quem já tem conta entra com a senha dela; nunca trocamos a senha de uma conta existente
+        const ins = await pool.query("insert into memberships (user_id, workspace_id, role) values ($1,$2,$3) on conflict do nothing", [
+          existing.rows[0].id,
+          wid,
+          role,
+        ]);
+        if (ins.rowCount) await audit(pool, wid, uid, "member.add", p.email, { role, conta: "existente" });
+        results.push({ name: existing.rows[0].name, email: p.email, status: ins.rowCount ? "adicionado" : "ja_e_membro" });
+        continue;
+      }
+      const password = generateTempPassword();
+      const id = `usr_${randomUUID()}`;
+      const c = await pool.connect();
+      try {
+        await c.query("begin");
+        const u = await c.query(
+          `insert into users (id, name, email, password_hash, must_change_password, temp_password_expires_at)
+           values ($1, $2, $3, $4, true, now() + make_interval(days => $5)) returning temp_password_expires_at`,
+          [id, p.name, p.email, await hashPassword(password), TEMP_PASSWORD_TTL_DAYS],
+        );
+        await c.query("insert into memberships (user_id, workspace_id, role) values ($1,$2,$3)", [id, wid, role]);
+        await audit(c, wid, uid, "member.create", p.email, { role, senha: "provisoria" });
+        await c.query("commit");
+        results.push({ ...p, status: "criado", password, expiresAt: u.rows[0].temp_password_expires_at });
+      } catch (e) {
+        await c.query("rollback");
+        throw e;
+      } finally {
+        c.release();
+      }
+    }
+    return reply.code(201).header("cache-control", "no-store").send({ results, expiresInDays: TEMP_PASSWORD_TTL_DAYS });
+  });
+
+  // Nova senha provisória: só para quem ainda não fez o primeiro acesso (nunca para quem já criou a própria senha)
+  app.post("/api/team/members/:userId/temp-password", async (req, reply) => {
+    ownerOnly(req.role);
+    const { userId } = z.object({ userId: z.string() }).parse(req.params);
+    const { wid, uid } = req.session!;
+    const m = await pool.query(
+      "select u.email, u.must_change_password from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.workspace_id = $2",
+      [userId, wid],
+    );
+    if (!m.rowCount) throw err(404, "MEMBRO_NAO_ENCONTRADO");
+    if (!m.rows[0].must_change_password) throw err(409, "PESSOA_JA_CRIOU_A_SENHA");
+    const password = generateTempPassword();
+    const u = await pool.query(
+      `update users set password_hash = $2, password_changed_at = $4, temp_password_expires_at = now() + make_interval(days => $3)
+       where id = $1 and must_change_password returning temp_password_expires_at`,
+      [userId, await hashPassword(password), TEMP_PASSWORD_TTL_DAYS, new Date()],
+    );
+    if (!u.rowCount) throw err(409, "PESSOA_JA_CRIOU_A_SENHA");
+    await audit(pool, wid, uid, "member.temp_password", m.rows[0].email);
+    return reply.header("cache-control", "no-store").send({ email: m.rows[0].email, password, expiresAt: u.rows[0].temp_password_expires_at });
   });
 
   app.delete("/api/team/invites/:token", async (req) => {

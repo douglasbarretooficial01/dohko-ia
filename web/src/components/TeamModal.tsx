@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, fmt, type AuditEntry, type Me, type SsoSettings, type TeamData } from "../api";
+import { AddPeople, inviteMessage } from "./AddPeople";
 
 const ACTIONS: Record<string, string> = {
   "invite.create": "gerou um convite",
   "invite.revoke": "cancelou um convite",
   "member.join": "entrou na equipe",
   "member.remove": "removeu da equipe",
+  "member.create": "cadastrou com senha provisória",
+  "member.add": "adicionou à equipe",
+  "member.temp_password": "gerou nova senha provisória para",
+  "account.password_changed": "trocou a própria senha:",
   "member.limit": "mudou o limite de créditos de",
   "expert.create": "criou o especialista",
   "expert.update": "editou o especialista",
@@ -40,6 +45,7 @@ export function TeamModal({ me, onClose }: { me: Me; onClose: () => void }) {
   const [sso, setSso] = useState<SsoSettings | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [limits, setLimits] = useState<Record<string, string>>({});
+  const [newPass, setNewPass] = useState<{ userId: string; text: string; password: string } | null>(null);
   const isOwner = me.role === "owner";
   const business = !!me.workspace.isBusiness;
 
@@ -137,6 +143,8 @@ export function TeamModal({ me, onClose }: { me: Me; onClose: () => void }) {
               </div>
             )}
 
+            {isOwner && <AddPeople workspace={me.workspace.name} onAdded={reload} />}
+
             <table className="table">
               <thead>
                 <tr>
@@ -153,6 +161,32 @@ export function TeamModal({ me, onClose }: { me: Me; onClose: () => void }) {
                     <td>
                       <strong>{m.name}</strong> {m.id === me.user.id && <span className="tag">você</span>}
                       <div className="muted small">{m.email}</div>
+                      {m.pending && (
+                        <div className="small pending-text">
+                          Aguardando 1º acesso
+                          {m.temp_expires_at && ` · senha provisória ${new Date(m.temp_expires_at) < new Date() ? "vencida" : `vale até ${new Date(m.temp_expires_at).toLocaleDateString("pt-BR")}`}`}
+                          {isOwner && (
+                            <button
+                              className="link small"
+                              onClick={async () => {
+                                const r = await api.newTempPassword(m.id);
+                                setNewPass({ userId: m.id, password: r.password, text: inviteMessage({ name: m.name, email: m.email, password: r.password, expiresAt: r.expiresAt }, me.workspace.name) });
+                                reload();
+                              }}
+                            >
+                              · gerar nova senha
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {newPass?.userId === m.id && (
+                        <div className="new-pass">
+                          <code className="temp-pass">{newPass.password}</code>
+                          <button className="btn ghost sm" onClick={async () => { try { await navigator.clipboard.writeText(newPass.text); setMsg("Mensagem copiada. Envie para a pessoa."); } catch { /* sem permissão */ } }}>
+                            Copiar mensagem
+                          </button>
+                        </div>
+                      )}
                     </td>
                     <td>{m.role === "owner" ? "Dono" : "Membro"}</td>
                     {business && isOwner && <td>{fmt(m.used_this_month ?? 0)}</td>}
