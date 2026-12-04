@@ -18,7 +18,7 @@ type PendingFile = (UploadedFile & { uploading?: false }) | { id: string; name: 
 
 const ACCEPT = ".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.xml,.html,.png,.jpg,.jpeg,.webp,.gif";
 const UPLOAD_ERRORS: Record<string, string> = {
-  ARQUIVO_MAIOR_QUE_10MB: "passa de 10 MB",
+  ARQUIVO_MAIOR_QUE_25MB: "passa de 25 MB",
   IMAGEM_MAIOR_QUE_5MB: "imagem passa de 5 MB",
   PDF_ILEGIVEL: "PDF ilegível",
   DOCX_ILEGIVEL: "arquivo Word ilegível",

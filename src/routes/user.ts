@@ -620,7 +620,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     try {
       buf = await file.toBuffer();
     } catch {
-      throw err(413, "ARQUIVO_MAIOR_QUE_10MB");
+      throw err(413, "ARQUIVO_MAIOR_QUE_25MB");
     }
     let ex;
     try {

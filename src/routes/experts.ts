@@ -152,7 +152,7 @@ export async function expertRoutes(app: FastifyInstance, d: { pool: pg.Pool; cat
     const file = await req.file();
     if (!file) throw err(400, "ARQUIVO_AUSENTE");
     const buf = await file.toBuffer().catch(() => {
-      throw err(413, "ARQUIVO_MAIOR_QUE_10MB");
+      throw err(413, "ARQUIVO_MAIOR_QUE_25MB");
     });
     let ex;
     try {

@@ -13,6 +13,25 @@ interface Props {
   onStart: (expertId: string) => void;
 }
 
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const FILE_ERRORS: Record<string, string> = {
+  ARQUIVO_MAIOR_QUE_25MB: "passa de 25 MB (divida o arquivo ou salve só as páginas necessárias)",
+  LIMITE_DE_20_ARQUIVOS: "o especialista já tem 20 arquivos (remova algum antes)",
+  BASE_ACEITA_SO_DOCUMENTOS: "a base aceita só documentos (PDF, DOCX, XLSX, CSV, TXT, MD)",
+  PDF_ILEGIVEL: "PDF ilegível",
+  PDF_SEM_TEXTO: "o PDF não tem texto (provavelmente escaneado); exporte com texto ou use OCR",
+  DOCX_ILEGIVEL: "arquivo Word ilegível",
+  XLSX_ILEGIVEL: "planilha ilegível",
+  PLANILHA_VAZIA: "a planilha está vazia",
+  ARQUIVO_NAO_E_TEXTO: "o arquivo não é texto",
+  FORMATO_NAO_SUPORTADO: "formato não suportado (use PDF, DOCX, XLSX, CSV, TXT ou MD)",
+  ARQUIVO_AUSENTE: "arquivo vazio",
+};
+const fileError = (e: unknown) => {
+  if (!(e instanceof ApiError)) return "não foi possível enviar";
+  return FILE_ERRORS[e.code.split(" ")[0]] ?? (e.status === 413 ? FILE_ERRORS.ARQUIVO_MAIOR_QUE_25MB : "não foi possível enviar");
+};
+
 export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }: Props) {
   const [list, setList] = useState<ExpertSummary[]>([]);
   const [templates, setTemplates] = useState<ExpertTemplate[]>([]);
@@ -85,16 +104,23 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
     setError(null);
     setSaved(null);
     let ok = 0;
+    const failed: string[] = [];
     for (const f of Array.from(files)) {
+      if (f.size > MAX_UPLOAD_BYTES) {
+        failed.push(`"${f.name}": ${FILE_ERRORS.ARQUIVO_MAIOR_QUE_25MB}`);
+        continue;
+      }
       try {
         await api.uploadExpertFile(editing.id, f);
         ok++;
       } catch (e) {
-        setError(`"${f.name}": ${e instanceof ApiError ? e.code.replace(/_/g, " ").toLowerCase() : "erro"}`);
+        failed.push(`"${f.name}": ${fileError(e)}`);
       }
     }
+    if (fileRef.current) fileRef.current.value = ""; // permite escolher o mesmo arquivo de novo
     await open(editing.id);
     await reload();
+    if (failed.length) setError(`Não salvo${failed.length > 1 ? "s" : ""}: ${failed.join(" · ")}`);
     if (ok) {
       setSaved(ok === 1 ? "Arquivo salvo na base de conhecimento." : `${ok} arquivos salvos na base de conhecimento.`);
       setTimeout(() => setSaved(null), 4000);
@@ -206,7 +232,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
                     <input ref={fileRef} type="file" multiple hidden accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.json" onChange={(e) => e.target.files && upload(e.target.files)} />
                   </div>
                   <div className="meter"><i style={{ width: `${Math.min(100, (editing.knowledgeChars / editing.knowledgeLimit) * 100)}%` }} /></div>
-                  {editing.files.length > 0 && <p className="muted small">Os arquivos ficam salvos assim que são adicionados; o botão Salvar grava nome, descrição, instruções e modelo.</p>}
+                  <p className="muted small">Os arquivos ficam salvos assim que são adicionados (até 25 MB cada, no máximo 20); o botão Salvar grava nome, descrição, instruções e modelo.</p>
                   {editing.files.length === 0 && <p className="muted small">Adicione catálogos, tabelas de preço, políticas, FAQs, contratos-modelo… O especialista usa esses documentos para responder.</p>}
                   {editing.files.map((f) => (
                     <div key={f.id} className="kfile">
@@ -221,7 +247,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
               )}
 
               {error && <div className="form-error">{error}</div>}
-              {saved && !error && <div className="form-ok" role="status">✓ {saved}</div>}
+              {saved && <div className="form-ok" role="status">✓ {saved}</div>}
               <div className="form-actions">
                 {editing !== "new" && <button className="btn primary" onClick={() => onStart(editing.id)}>Conversar com ele</button>}
                 <div className="spacer" />

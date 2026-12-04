@@ -1,6 +1,6 @@
 import { extname } from "node:path";
 
-export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 /** Texto máximo por arquivo enviado ao modelo (~30 mil tokens). */
 export const MAX_TEXT_CHARS = 120_000;
@@ -33,7 +33,7 @@ function clip(text: string) {
 /** Identifica o arquivo e extrai o texto (ou mantém a imagem) para enviar ao modelo. */
 export async function extract(buf: Buffer, filename: string, mime: string): Promise<Extracted> {
   const ext = extname(filename).toLowerCase();
-  if (buf.length > MAX_FILE_BYTES) throw new UploadError("ARQUIVO_MAIOR_QUE_10MB", 413);
+  if (buf.length > MAX_FILE_BYTES) throw new UploadError("ARQUIVO_MAIOR_QUE_25MB", 413);
 
   if (IMAGE_MIME[ext] || mime.startsWith("image/")) {
     const m = IMAGE_MIME[ext] ?? mime;
