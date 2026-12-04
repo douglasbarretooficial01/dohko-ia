@@ -35,6 +35,7 @@ src/
   routes/experts.ts    especialistas e base de conhecimento
   routes/team.ts       convites, membros, limites por pessoa, troca de workspace
   routes/sso.ts        login corporativo OIDC (Google Workspace / Microsoft 365) e configuração por domínio
+  routes/integrations.ts  especialistas consultáveis por outros apps da Dohko (/workspaces/:wid/experts…, x-api-key, cobra créditos do workspace)
   routes/appdata.ts    dados dos apps do construtor: público /apps/{test|live}/… (envia; só lê "publico_*") e painel do dono /api/conversations/:id/data
   sdk/                 window.dohko injetado nos apps (enviar, listar, pix, qrcode, whatsapp); pix.ts = BR Code do Banco Central
   audit.ts             histórico de auditoria do workspace
@@ -79,9 +80,9 @@ test/                  vitest; fixtures em test/fixtures
 
 ## Pendências conhecidas (decisões do dono do produto)
 
-1. Chave do OpenRouter e primeira validação com modelos reais (IDs e preços conferidos em 28/11/2026; rode `npm run check:models` antes de mudar o catálogo).
-2. Credenciais do login corporativo (`GOOGLE_CLIENT_ID/SECRET`, `MICROSOFT_CLIENT_ID/SECRET`) — sem elas, os botões não aparecem.
-3. Stripe (chaves e webhook) — fluxo implementado e testado com Stripe falso.
-4. Deploy na VPS (`docker-compose.prod.yml` + Caddy com HTTPS; passo a passo no README).
-5. Chave do Resend (`RESEND_API_KEY`) e domínio verificado para enviar e-mails de verdade; sem ela, o link de redefinição aparece no log da API.
-6. Não implementado ainda: WhatsApp como canal, PDF escaneado (OCR).
+Histórico completo e próximos passos combinados: `docs/HANDOFF.md`.
+
+1. **Chave de IA** (`ANTHROPIC_API_KEY` ou `OPENROUTER_API_KEY`): sem ela o app fica em modo simulado. No Mac ainda está vazia.
+2. **Publicar online** em shioncorp.com.br numa VPS existente (subdomínio e VPS a confirmar). A VPS `dohko` roda VoIP: conferir portas 80/443 antes; nunca mexer no firewall dela.
+3. Stripe (chaves e webhook), Resend, login corporativo: pelo `scripts/configurar.sh`.
+4. Produto, nesta ordem: modelos de negócio brasileiros no construtor → correção automática grátis de erros da prévia → busca na web no chat → WhatsApp como canal, OCR.
