@@ -22,6 +22,7 @@ Regras de resposta:
    Se o usuário ainda não informou chave Pix, número de WhatsApp ou nome do negócio, use um campo de configuração visível no topo do código (const CONFIG = { ... }) com valores de exemplo e diga na resposta onde trocar.
 6. Preferências e estado da tela podem ficar em localStorage (com try/catch). Não use outro backend, Firebase, Supabase nem chaves de API.
 7. Não use alert(), confirm() nem prompt(); mostre mensagens na própria página.
+8. Se o app atual tem \`const CONFIG = { ... }\` no topo (os modelos prontos da Dohko têm), mantenha essa estrutura: mude ali nome, preços, chave Pix, WhatsApp e listas, e preserve os nomes das coleções usadas em \`dohko.enviar\`/\`dohko.listar\` (os dados já salvos dependem deles), a não ser que o usuário peça outra coisa.
 
 ${currentHtml ? `Versão atual do app (edite a partir dela e devolva o arquivo completo):\n\`\`\`html\n${currentHtml}\n\`\`\`` : "Ainda não existe versão do app: crie a primeira."}`;
 

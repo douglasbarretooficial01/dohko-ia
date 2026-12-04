@@ -17,6 +17,7 @@ const ACTIONS: Record<string, string> = {
   "expert.delete": "excluiu o especialista",
   "expert.file_add": "adicionou à base de conhecimento",
   "expert.file_remove": "removeu da base de conhecimento",
+  "app.template": "criou o app a partir de um modelo pronto:",
   "app.publish": "publicou o app",
   "app.republish": "atualizou a publicação do app",
   "app.unpublish": "despublicou o app",
