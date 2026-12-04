@@ -22,6 +22,7 @@ export interface WorkspaceRef {
 }
 export interface Me {
   user: { id: string; name: string; email: string };
+  mustChangePassword?: boolean;
   isAdmin?: boolean;
   role: "owner" | "member";
   workspaces: WorkspaceRef[];
@@ -80,8 +81,25 @@ export interface ExpertTemplate extends Omit<ExpertInput, "model"> {
 export interface TeamData {
   role: "owner" | "member";
   business: boolean;
-  members: { id: string; name: string; email: string; role: "owner" | "member"; joined_at: string; credit_limit: number | null; used_this_month?: number }[];
+  members: {
+    id: string;
+    name: string;
+    email: string;
+    role: "owner" | "member";
+    joined_at: string;
+    credit_limit: number | null;
+    used_this_month?: number;
+    pending?: boolean;
+    temp_expires_at?: string | null;
+  }[];
   invites: { token: string; role: string; expires_at: string }[];
+}
+export interface PersonResult {
+  name: string;
+  email: string;
+  status: "criado" | "adicionado" | "ja_e_membro" | "use_login_corporativo" | "repetido";
+  password?: string;
+  expiresAt?: string;
 }
 export interface AttachmentRef {
   id: string;
@@ -191,7 +209,7 @@ export const api = {
   forgot: (email: string) => req<{ ok: true }>("POST", "/api/auth/forgot", { email }),
   resetInfo: (token: string) => req<{ email: string }>("GET", `/api/auth/reset/${token}`),
   resetPassword: (token: string, password: string) => req<Me>("POST", "/api/auth/reset", { token, password }),
-  changePassword: (currentPassword: string, newPassword: string) => req<{ ok: true }>("POST", "/api/account/password", { currentPassword, newPassword }),
+  changePassword: (currentPassword: string, newPassword: string) => req<Me>("POST", "/api/account/password", { currentPassword, newPassword }),
   invite: (token: string) => req<{ workspaceName: string; inviter: string }>("GET", `/api/invites/${token}`),
   acceptInvite: (token: string) => req<{ workspaceId: string }>("POST", "/api/team/accept", { token }),
   switchWorkspace: (workspaceId: string) => req("POST", "/api/workspaces/switch", { workspaceId }),
@@ -202,6 +220,9 @@ export const api = {
   ssoSettings: () => req<SsoSettings>("GET", "/api/sso/settings"),
   saveSso: (b: { autoJoin: boolean; required: boolean }) => req("PUT", "/api/sso/settings", b),
   removeSso: () => req("DELETE", "/api/sso/settings"),
+  addPeople: (people: { name: string; email: string }[], role: "member" | "owner" = "member") =>
+    req<{ results: PersonResult[]; expiresInDays: number }>("POST", "/api/team/people", { people, role }),
+  newTempPassword: (userId: string) => req<{ email: string; password: string; expiresAt: string }>("POST", `/api/team/members/${userId}/temp-password`),
   createInvite: () => req<{ token: string; path: string; expiresInDays: number }>("POST", "/api/team/invites", {}),
   revokeInvite: (token: string) => req("DELETE", `/api/team/invites/${token}`),
   removeMember: (userId: string) => req("DELETE", `/api/team/members/${userId}`),

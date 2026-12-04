@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
-import { hashPassword, hashToken, newToken, signSession, verifyPassword, verifySession, type Session } from "../auth.js";
+import { hashPassword, hashToken, issuedBefore, newToken, signSession, verifyPassword, verifySession, type Session } from "../auth.js";
 import { LogMailer, resetEmail, type Mailer } from "../mail.js";
 import { changePlan, createPlanCheckout, createPortal, createTopupCheckout, type BillingDeps } from "../billing/stripe.js";
 import { PLANS } from "../credits/config.js";
@@ -102,20 +102,25 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     // quem foi removido da equipe perde o acesso na hora, mesmo com o cookie válido;
     // depois de uma troca de senha, sessões emitidas antes dela deixam de valer
     const m = await pool.query(
-      "select m.role, u.password_changed_at from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.workspace_id = $2",
+      "select m.role, u.password_changed_at, u.must_change_password from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.workspace_id = $2",
       [s.uid, s.wid],
     );
     if (!m.rowCount) throw err(401, "SESSAO_INVALIDA");
     const changed = m.rows[0].password_changed_at as Date | null;
-    if (changed && (s.iat ?? 0) < Math.floor(changed.getTime() / 1000)) throw err(401, "SESSAO_INVALIDA");
+    if (issuedBefore(s, changed)) throw err(401, "SESSAO_INVALIDA");
     req.session = s;
     req.role = m.rows[0].role;
+    // conta com senha provisória: só pode ver quem é, trocar a senha ou sair
+    if (m.rows[0].must_change_password) {
+      const allowed = (req.method === "GET" && req.url === "/api/me") || ["/api/account/password", "/api/auth/logout"].includes(req.url);
+      if (!allowed) throw err(403, "TROQUE_A_SENHA");
+    }
   });
 
   const me = async (uid: string, wid: string) => {
     await engine.grantDaily(wid);
     const r = await pool.query(
-      `select u.id, u.name, u.email, w.id as wid, w.name as wname, w.plan_id, w.stripe_subscription_id
+      `select u.id, u.name, u.email, u.must_change_password, w.id as wid, w.name as wname, w.plan_id, w.stripe_subscription_id
        from users u join memberships m on m.user_id = u.id join workspaces w on w.id = m.workspace_id
        where u.id = $1 and w.id = $2`,
       [uid, wid],
@@ -130,6 +135,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       workspaces: ws.rows.map((w) => ({ id: w.id, name: w.name, planId: w.plan_id, role: w.role })),
       role: ws.rows.find((w) => w.id === wid)?.role ?? "member",
       user: { id: x.id, name: x.name, email: x.email },
+      mustChangePassword: !!x.must_change_password,
       isAdmin: isAdmin(x.email),
       workspace: {
         id: x.wid,
@@ -185,11 +191,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.post("/api/auth/login", async (req, reply) => {
     const b = z.object({ email: z.string().trim().toLowerCase(), password: z.string(), inviteToken: z.string().optional() }).parse(req.body);
     const r = await pool.query(
-      `select u.id, u.password_hash, m.workspace_id from users u join memberships m on m.user_id = u.id
+      `select u.id, u.password_hash, u.must_change_password, u.temp_password_expires_at, m.workspace_id from users u join memberships m on m.user_id = u.id
        where u.email = $1 order by m.created_at limit 1`,
       [b.email],
     );
     if (!r.rowCount || !(await verifyPassword(b.password, r.rows[0].password_hash))) throw err(401, "EMAIL_OU_SENHA_INVALIDOS");
+    const exp = r.rows[0].temp_password_expires_at as Date | null;
+    if (r.rows[0].must_change_password && exp && exp < new Date()) throw err(401, "SENHA_PROVISORIA_EXPIRADA");
     if (await ssoRequiredFor(pool, b.email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
     const wid = b.inviteToken ? await acceptInvite(pool, b.inviteToken, r.rows[0].id) : r.rows[0].workspace_id;
     setSession(reply, r.rows[0].id, wid);
@@ -252,7 +260,10 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       // marca o link como usado de forma atômica (dois cliques simultâneos não trocam a senha duas vezes)
       const used = await c.query("update password_resets set used_at = now() where token_hash = $1 and used_at is null", [hashToken(b.token)]);
       if (!used.rowCount) throw err(410, "LINK_JA_USADO");
-      await c.query("update users set password_hash = $2, password_changed_at = now() where id = $1", [r.user_id, hash]);
+      await c.query(
+        "update users set password_hash = $2, password_changed_at = $3, must_change_password = false, temp_password_expires_at = null where id = $1",
+        [r.user_id, hash, new Date()],
+      );
       await c.query("update password_resets set used_at = now() where user_id = $1 and used_at is null", [r.user_id]); // invalida outros links
       await c.query("commit");
     } catch (e) {
@@ -267,10 +278,11 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     return me(r.user_id, m.rows[0].workspace_id);
   });
 
-  // Troca de senha com a sessão aberta: confere a senha atual, derruba as outras sessões e mantém esta
+  // Troca de senha com a sessão aberta: confere a senha atual, derruba as outras sessões e mantém esta.
+  // Também é o primeiro acesso de quem recebeu senha provisória (libera o uso da conta).
   app.post("/api/account/password", async (req, reply) => {
     const b = z
-      .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, "A senha precisa de pelo menos 8 caracteres") })
+      .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8, "A senha precisa de pelo menos 8 caracteres").max(200) })
       .parse(req.body);
     const { uid, wid } = req.session!;
     const u = await pool.query("select email, password_hash from users where id = $1", [uid]);
@@ -278,11 +290,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     if (await ssoRequiredFor(pool, u.rows[0].email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
     if (!(await verifyPassword(b.currentPassword, u.rows[0].password_hash))) throw err(400, "SENHA_ATUAL_INCORRETA");
     if (b.currentPassword === b.newPassword) throw err(400, "SENHA_IGUAL_A_ATUAL");
-    await pool.query("update users set password_hash = $2, password_changed_at = now() where id = $1", [uid, await hashPassword(b.newPassword)]);
+    // relógio da API (o mesmo que assina a sessão): a sessão nova é sempre posterior à troca
+    await pool.query(
+      "update users set password_hash = $2, password_changed_at = $3, must_change_password = false, temp_password_expires_at = null where id = $1",
+      [uid, await hashPassword(b.newPassword), new Date()],
+    );
     await pool.query("update password_resets set used_at = now() where user_id = $1 and used_at is null", [uid]); // links pendentes deixam de valer
     await audit(pool, wid, uid, "account.password_changed", u.rows[0].email);
     setSession(reply, uid, wid);
-    return { ok: true };
+    return me(uid, wid);
   });
 
   app.post("/api/auth/logout", async (_req, reply) => {
