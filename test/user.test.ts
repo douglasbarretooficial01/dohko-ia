@@ -8,6 +8,7 @@ import { ModelCatalog } from "../src/llm/models.js";
 import { MockProvider, type LLMProvider } from "../src/llm/provider.js";
 import { extractHtml } from "../src/llm/prompts.js";
 import { routeTier } from "../src/llm/router.js";
+import { AUTOFIX_DAILY_LIMIT } from "../src/routes/user.js";
 
 describe("roteador Dohko One", () => {
   it("pergunta curta → rápido; código/análise → forte; média → equilibrado", () => {
@@ -34,6 +35,7 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
   const engine = new CreditEngine(new PostgresRepo(pool));
   const catalog = new ModelCatalog();
   let failNext = false;
+  let lastPrompt = "";
   const mock = new MockProvider(0);
   const provider: LLMProvider = {
     name: "test",
@@ -42,6 +44,8 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
         failNext = false;
         throw new Error("provedor fora do ar");
       }
+      const last = opts.messages.at(-1)!;
+      lastPrompt = typeof last.content === "string" ? last.content : "";
       return mock.stream(opts, onDelta);
     },
   };
@@ -170,6 +174,57 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
     const r = await call("POST", `/api/conversations/${appId}/messages`, { content: "mais uma mudança", model: "auto" });
     expect(r.statusCode).toBe(402);
     expect(r.json().error).toBe("SALDO_INSUFICIENTE");
+  });
+
+  it("correção automática: conserta de graça (mesmo sem saldo), uma vez por versão e nunca em cima de outra correção", async () => {
+    const me = (await call("GET", "/api/me")).json();
+    const before = me.balance.total;
+    expect(before).toBe(0); // o teste anterior zerou o saldo
+    const errors = [{ message: "Uncaught ReferenceError: totalPedido is not defined", line: 42 }];
+
+    // versão errada (o app já mudou) → 409, sem chamar o modelo
+    expect((await call("POST", `/api/conversations/${appId}/autofix`, { version: 1, errors })).statusCode).toBe(409);
+
+    const r = await call("POST", `/api/conversations/${appId}/autofix`, { version: 2, errors });
+    expect(r.headers["content-type"]).toContain("text/event-stream");
+    const events = sse(r.payload);
+    expect(events[0].data.reason).toBe("correção automática grátis");
+    const done = events.at(-1)!;
+    expect(done.event).toBe("done");
+    expect(done.data.credits).toBe(0);
+    expect(done.data.artifactVersion).toBe(3);
+    expect(lastPrompt).toContain("[CORREÇÃO AUTOMÁTICA]");
+    expect(lastPrompt).toContain("totalPedido is not defined (linha 42)");
+
+    // nada foi cobrado; o custo real fica no painel de margem
+    expect((await call("GET", "/api/me")).json().balance.total).toBe(before);
+    const usage = await pool.query("select credits, task_type from action_usage where workspace_id = $1 and task_type like 'autofix:%'", [me.workspace.id]);
+    expect(usage.rows).toEqual([{ credits: 0, task_type: "autofix:claude-sonnet" }]);
+
+    const conv = (await call("GET", `/api/conversations/${appId}`)).json();
+    expect(conv.artifactVersion).toBe(3);
+    expect(conv.autofixUsed).toBe(true);
+    expect(conv.messages.at(-2).content).toContain("Correção automática (grátis)");
+    expect(conv.messages.at(-1).credits).toBe(0);
+
+    // a mesma versão de novo → 409; a versão que veio da correção também não ganha outra (sem laço)
+    expect((await call("POST", `/api/conversations/${appId}/autofix`, { version: 2, errors })).json().error).toBe("CORRECAO_JA_FEITA");
+    expect((await call("POST", `/api/conversations/${appId}/autofix`, { version: 3, errors })).json().error).toBe("CORRECAO_JA_FEITA");
+  });
+
+  it("correção automática: só em app, com erro válido, e com limite diário por workspace", async () => {
+    expect((await call("POST", `/api/conversations/${chatId}/autofix`, { version: 1, errors: [{ message: "x" }] })).json().error).toBe("NAO_E_APP");
+    expect((await call("POST", `/api/conversations/${appId}/autofix`, { version: 3, errors: [] })).statusCode).toBe(400);
+
+    const me = (await call("GET", "/api/me")).json();
+    const filler = Array.from({ length: AUTOFIX_DAILY_LIMIT }, (_, i) => `('act_lim_${i}', '${me.workspace.id}', 'build', 'autofix:claude-sonnet', 1, 1, 0, 0)`).join(",");
+    await pool.query(`insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, real_cost_brl, credits) values ${filler}`);
+    // uma versão nova feita pelo usuário (sem a trava de versão) esbarra no limite do dia
+    await pool.query("update conversations set artifact_version = 4, autofix_made_version = null where id = $1", [appId]);
+    const r = await call("POST", `/api/conversations/${appId}/autofix`, { version: 4, errors: [{ message: "x" }] });
+    expect(r.statusCode).toBe(429);
+    expect(r.json().error).toBe("LIMITE_DE_CORRECOES");
+    await pool.query("delete from action_usage where action_id like 'act_lim_%'");
   });
 
   it("um usuário não acessa a conversa do outro", async () => {
