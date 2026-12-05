@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { api, ApiError, type ConvSummary, type ExpertSummary, type Me, type ModelInfo } from "./api";
+import { api, ApiError, type ConvSummary, type ExpertSummary, type ImagesInfo, type Me, type ModelInfo } from "./api";
 import { Auth } from "./components/Auth";
 import { ChangePassword } from "./components/ChangePassword";
 import { Sidebar } from "./components/Sidebar";
@@ -22,6 +22,8 @@ const KEEP_ALIVE = 4;
 export interface ModelsData {
   auto: { id: string; label: string; description: string };
   models: ModelInfo[];
+  /** Geração de imagens no chat (ausente em servidores antigos). */
+  images?: ImagesInfo;
 }
 
 export function App() {

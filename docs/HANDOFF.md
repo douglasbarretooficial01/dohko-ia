@@ -64,7 +64,11 @@ Na ordem do plano "melhor que a Lovable":
    antes de responder, com fontes e custo nos créditos. Pedido do dono depois da pergunta sobre o Corinthians.
    **Feito (05/12):** botão "Web" no chat (automático, sempre, desligada), fontes abaixo da resposta e custo da busca nos créditos e na
    margem. Usa a mesma chave de IA (OpenRouter ou Anthropic), sem chave nova; no modo simulado mostra fontes de exemplo.
-4. Depois: WhatsApp como canal, OCR de PDF escaneado.
+4. **Geração de imagens no chat** (feito em 05/12, `src/llm/images.ts`): a Dohko percebe "crie uma imagem de…" (ou o botão
+   "Imagem" fica em "sempre"), escolhe o modelo (automático = GPT Image 2; há Nano Banana 2, FLUX.2 Pro, Seedream 5.5, Recraft Flash
+   e Nano Banana Pro) e o formato (1:1, 16:9, 9:16, 4:3, 3:4). "Agora deixe o fundo branco" ajusta a imagem anterior. Usa a mesma
+   chave do OpenRouter; o custo real entra nos créditos e no painel de margem ("Imagem"). Sem OpenRouter, o chat explica e não cobra.
+5. Depois: WhatsApp como canal, OCR de PDF escaneado.
 
 ## 5. Coisas soltas que é bom saber
 

@@ -36,6 +36,31 @@ export interface ModelInfo {
   description: string;
   tier: "fast" | "balanced" | "deep";
 }
+/** Modelo de geração de imagem no chat. */
+export interface ImageModelInfo {
+  id: string;
+  label: string;
+  vendor: string;
+  description: string;
+  estUSD: number;
+  edits: boolean;
+}
+export type ImageMode = "auto" | "on" | "off";
+export type AspectRatio = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
+export interface ImagesInfo {
+  /** false = o servidor usa a chave da Anthropic direto, que não gera imagens. */
+  available: boolean;
+  simulated: boolean;
+  defaultModel: string;
+  models: ImageModelInfo[];
+  aspectRatios: AspectRatio[];
+}
+/** Escolhas de imagem enviadas junto com a mensagem. */
+export interface ImageChoice {
+  image: ImageMode;
+  imageModel: string;
+  aspectRatio: AspectRatio;
+}
 export interface ConvSummary {
   id: string;
   kind: "chat" | "build";
@@ -260,7 +285,7 @@ export const api = {
     return data as { id: string; name: string; chars: number; truncated: boolean };
   },
   logout: () => req("POST", "/api/auth/logout"),
-  models: () => req<{ auto: { id: string; label: string; description: string }; models: ModelInfo[] }>("GET", "/api/models"),
+  models: () => req<{ auto: { id: string; label: string; description: string }; models: ModelInfo[]; images?: ImagesInfo }>("GET", "/api/models"),
   plans: () => req<Plan[]>("GET", "/api/plans"),
   conversations: () => req<ConvSummary[]>("GET", "/api/conversations"),
   createConversation: (kind: "chat" | "build", expertId?: string) => req<ConvSummary>("POST", "/api/conversations", { kind, expertId }),
@@ -270,13 +295,20 @@ export const api = {
     req<{ title: string; artifactHtml: string; artifactVersion: number; message: Message }>("POST", `/api/conversations/${id}/template`, { template }),
   rename: (id: string, title: string) => req("PATCH", `/api/conversations/${id}`, { title }),
   remove: (id: string) => req("DELETE", `/api/conversations/${id}`),
-  estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = [], webSearch: WebSearchMode = "auto") =>
-    req<{ model: { id: string; label: string }; reason: string; expected: number; webSearch: boolean }>("POST", "/api/estimate", {
+  estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = [], webSearch: WebSearchMode = "auto", image?: ImageChoice) =>
+    req<{
+      model: { id: string; label: string };
+      reason: string;
+      expected: number;
+      webSearch: boolean;
+      image: { aspectRatio: AspectRatio; edit: boolean; available: boolean } | null;
+    }>("POST", "/api/estimate", {
       conversationId,
       content,
       model,
       attachmentIds,
       webSearch,
+      ...image,
     }),
   appData: (id: string, env: "test" | "live", collection?: string) =>
     req<AppData>("GET", `/api/conversations/${id}/data?env=${env}${collection ? `&collection=${encodeURIComponent(collection)}` : ""}`),
@@ -304,13 +336,22 @@ export const api = {
 };
 
 export interface StreamHandlers {
-  onMeta: (d: { model: { id: string; label: string; vendor: string }; reason: string; expected: number; privacy?: boolean; webSearch?: boolean }) => void;
+  onMeta: (d: {
+    model: { id: string; label: string; vendor: string };
+    reason: string;
+    expected: number;
+    privacy?: boolean;
+    webSearch?: boolean;
+    image?: { aspectRatio: AspectRatio; edit: boolean };
+  }) => void;
   onDelta: (t: string) => void;
   onDone: (d: {
     messageId: string;
     content: string;
     credits: number;
     sources?: WebSource[] | null;
+    /** Imagens geradas nesta resposta. */
+    attachments?: AttachmentRef[];
     artifactVersion: number | null;
     artifactHtml: string | null;
     balance: Balance;
@@ -327,8 +368,9 @@ export function sendMessage(
   signal?: AbortSignal,
   attachmentIds: string[] = [],
   webSearch: WebSearchMode = "auto",
+  image?: ImageChoice,
 ) {
-  return streamPost(`/api/conversations/${convId}/messages`, { content, model, attachmentIds, webSearch }, h, signal);
+  return streamPost(`/api/conversations/${convId}/messages`, { content, model, attachmentIds, webSearch, ...image }, h, signal);
 }
 
 /** Erro de JavaScript relatado pela prévia do app. */
