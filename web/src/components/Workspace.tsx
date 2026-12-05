@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { api, ApiError, fmt, sendMessage, type AppTemplate, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
+import { WebSearchToggle, MessageSources, useWebSearchMode } from "./WebSearch";
 import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
@@ -35,6 +36,7 @@ interface LiveMessage extends Message {
   modelLabel?: string;
   reason?: string;
   privacy?: boolean;
+  webSearch?: boolean;
 }
 
 const CHAT_SUGGESTIONS = [
@@ -58,7 +60,9 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   // modelo salvo que não existe mais no catálogo atual (ex.: trocou OpenRouter por Claude direto) volta para o Dohko One
   const model = savedModel === "auto" || models.models.some((x) => x.id === savedModel) ? savedModel : "auto";
   const [busy, setBusy] = useState(false);
-  const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string } | null>(null);
+  const [webMode, setWebMode] = useWebSearchMode();
+  const isBuildConv = conv?.kind === "build"; // construtor de apps não pesquisa na web
+  const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string; webSearch: boolean } | null>(null);
   const [notice, setNotice] = useState<{ kind: "credits" | "error"; text: string } | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -138,12 +142,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     if (!conv) return;
     const t = setTimeout(() => {
       api
-        .estimate(convId, input, model, readyKey ? readyKey.split(",") : [])
-        .then((e) => setEstimate({ label: e.model.label, expected: e.expected, reason: e.reason }))
+        .estimate(convId, input, model, readyKey ? readyKey.split(",") : [], isBuildConv ? "off" : webMode)
+        .then((e) => setEstimate({ label: e.model.label, expected: e.expected, reason: e.reason, webSearch: e.webSearch }))
         .catch(() => setEstimate(null));
     }, 350);
     return () => clearTimeout(t);
-  }, [input, model, conv, convId, readyKey]);
+  }, [input, model, conv, convId, readyKey, webMode, isBuildConv]);
 
   const addFiles = async (list: FileList | File[]) => {
     const arr = Array.from(list).slice(0, Math.max(0, 5 - files.length));
@@ -203,10 +207,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         content,
         model,
         {
-          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy })),
+          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy, webSearch: d.webSearch })),
           onDelta: (t) => patch((m) => ({ ...m, content: m.content + t })),
           onDone: (d) => {
-            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, streaming: false }));
+            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, sources: d.sources, streaming: false }));
             onBalance(d.balance);
             if (d.artifactHtml) {
               setHtml(d.artifactHtml);
@@ -223,6 +227,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         },
         ac.signal,
         sentFiles.map((f) => f.id),
+        isBuildConv ? "off" : webMode,
       );
     } catch (e) {
       setMessages((ms) => ms.filter((m) => m.id !== tempAsst.id || m.content));
@@ -325,13 +330,15 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <div key={m.id} className={`msg ${m.role}`}>
             {m.role === "assistant" ? (
               <>
-                {m.content ? <Markdown text={m.content} /> : <TypingDots />}
+                {m.content ? <Markdown text={m.content} /> : m.streaming && m.webSearch ? <div className="muted small">🌐 Pesquisando na web…</div> : <TypingDots />}
+                {m.sources && m.sources.length > 0 && <MessageSources sources={m.sources} />}
                 {(m.modelLabel || m.model || m.credits != null) && (
                   <div className="msg-meta">
                     {m.modelLabel ?? models.models.find((x) => x.id === m.model)?.label ?? m.model}
                     {m.reason && model === "auto" ? ` · Dohko One: ${m.reason}` : ""}
                     {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
                     {m.privacy ? " · 🔒 privacidade reforçada" : ""}
+                    {m.webSearch || m.sources?.length ? " · 🌐 pesquisou na web" : ""}
                   </div>
                 )}
               </>
@@ -403,6 +410,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= 5}>
             📎
           </button>
+          {!isBuildConv && <WebSearchToggle mode={webMode} onChange={setWebMode} willSearch={!!estimate?.webSearch} />}
           <span className="estimate small muted" title="Custo estimado antes de enviar. Você paga o custo real, que costuma ser menor.">
             {estimate ? (
               <>

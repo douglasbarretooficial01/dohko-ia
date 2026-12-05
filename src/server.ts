@@ -23,7 +23,7 @@ await migrate(pool);
 // Provedor de IA: OpenRouter (vários fornecedores) > Anthropic direto (só Claude) > modo simulado
 const anthropicOnly = !env.OPENROUTER_API_KEY && !!env.ANTHROPIC_API_KEY;
 const provider = env.OPENROUTER_API_KEY
-  ? new OpenRouterProvider(env.OPENROUTER_API_KEY, env.APP_URL)
+  ? new OpenRouterProvider(env.OPENROUTER_API_KEY, env.APP_URL, undefined, env.WEB_SEARCH_ENGINE)
   : env.ANTHROPIC_API_KEY
     ? new AnthropicProvider(env.ANTHROPIC_API_KEY)
     : new MockProvider();

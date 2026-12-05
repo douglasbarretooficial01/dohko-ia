@@ -62,6 +62,8 @@ Na ordem do plano "melhor que a Lovable":
    sozinha, sem cobrar crédito (limitar a 1 tentativa por versão; custo vai para a margem).
 3. **Busca na web no chat**: o Dohko One percebe perguntas que dependem de informação atual (placar, preço, notícia) e pesquisa
    antes de responder, com fontes e custo nos créditos. Pedido do dono depois da pergunta sobre o Corinthians.
+   **Feito (05/12):** botão "Web" no chat (automático, sempre, desligada), fontes abaixo da resposta e custo da busca nos créditos e na
+   margem. Usa a mesma chave de IA (OpenRouter ou Anthropic), sem chave nova; no modo simulado mostra fontes de exemplo.
 4. Depois: WhatsApp como canal, OCR de PDF escaneado.
 
 ## 5. Coisas soltas que é bom saber
