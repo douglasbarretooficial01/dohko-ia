@@ -19,6 +19,8 @@ const schema = z.object({
   /** Chave da Anthropic (https://console.anthropic.com): a Dohko responde com o Claude, sem OpenRouter.
    *  Se as duas chaves existirem, o OpenRouter tem preferência (mais modelos). */
   ANTHROPIC_API_KEY: z.string().default(""),
+  /** Motor da busca na web do chat pelo OpenRouter (exa, parallel ou perplexity). Com a chave da Anthropic, a busca é a do próprio Claude. */
+  WEB_SEARCH_ENGINE: z.enum(["exa", "parallel", "perplexity"]).default("exa"),
   /** E-mail (Resend). Vazio = os e-mails aparecem no log da API. */
   RESEND_API_KEY: z.string().default(""),
   MAIL_FROM: z.string().default("Dohko IA <nao-responda@dohkotechnology.com.br>"),

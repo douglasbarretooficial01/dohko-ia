@@ -22,6 +22,8 @@ import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
 import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
 import type { StatusItem } from "../config-status.js";
 import { routeTier } from "../llm/router.js";
+import { shouldSearch, WEB_SEARCH, webSearchNote, type WebSearchMode } from "../llm/websearch.js";
+import type { StreamResult } from "../llm/provider.js";
 import { appTemplateList, findAppTemplate, templateIntro } from "../app-templates/index.js";
 
 declare module "fastify" {
@@ -76,6 +78,9 @@ type Kind = "chat" | "build";
 
 /** Correções automáticas grátis por workspace a cada 24 h (protege a margem contra uso abusivo). */
 export const AUTOFIX_DAILY_LIMIT = 30;
+
+/** Busca na web no chat: "auto" (a Dohko decide pela pergunta), "on" ou "off". */
+const WEB_SEARCH_MODE = z.enum(["auto", "on", "off"]).default("auto");
 
 const err = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 
@@ -407,7 +412,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.get("/api/conversations/:id", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const c = await loadConv(req, id);
-    const m = await pool.query("select id, role, content, model, credits, created_at from messages where conversation_id = $1 order by created_at", [id]);
+    const m = await pool.query("select id, role, content, model, credits, sources, created_at from messages where conversation_id = $1 order by created_at", [id]);
     const att = await pool.query(
       `select a.id, a.name, a.kind, a.message_id from attachments a join messages m on m.id = a.message_id where m.conversation_id = $1 order by a.created_at`,
       [id],
@@ -446,8 +451,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
   // ---------- Montagem do pedido ao modelo ----------
 
-  const buildTurn = async (conv: any, content: string, modelChoice: string, attachments: AttachmentRow[] = []) => {
+  const buildTurn = async (conv: any, content: string, modelChoice: string, attachments: AttachmentRow[] = [], webMode: WebSearchMode = "auto") => {
     const kind: Kind = conv.kind;
+    const web = shouldSearch(webMode, kind, content);
     const hist = await pool.query(
       `select id, role, content from (select id, role, content, created_at from messages where conversation_id = $1 order by created_at desc limit $2) t order by created_at`,
       [conv.id, HISTORY_LIMIT],
@@ -488,7 +494,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       reason = expert && expert.model === modelChoice ? `padrão do especialista ${expert.name}` : "escolhido por você";
     }
 
-    const system = kind === "build" ? BUILDER_SYSTEM(conv.artifact_html) : expert ? expertSystemPrompt(CHAT_SYSTEM, expert) : CHAT_SYSTEM;
+    const baseSystem = kind === "build" ? BUILDER_SYSTEM(conv.artifact_html) : expert ? expertSystemPrompt(CHAT_SYSTEM, expert) : CHAT_SYSTEM;
+    const system = web ? `${baseSystem}\n\n${webSearchNote()}` : baseSystem;
     const userContent: ChatMsg["content"] = images.length
       ? [
           { type: "text", text: content + attText } as ContentPart,
@@ -496,10 +503,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         ]
       : content + attText;
     const messages: ChatMsg[] = [{ role: "system", content: system }, ...history, { role: "user", content: userContent }];
-    const inputTokens = approxInputTokens(messages);
-    const expected = creditsFor({ mode: kind, calls: [{ model: modelId, inputTokens, outputTokens: LIMITS[kind].expectedOut }] });
+    // com busca na web, os resultados entram como tokens de entrada e a busca tem custo próprio
+    const inputTokens = approxInputTokens(messages) + (web ? WEB_SEARCH.approxInputTokens : 0);
+    const expected = creditsFor({
+      mode: kind,
+      calls: [{ model: modelId, inputTokens, outputTokens: LIMITS[kind].expectedOut }],
+      toolCostsUSD: web ? (d.provider.webSearchUSD ?? 0) : 0,
+    });
     const reserve = ceil2(Math.max(expected * 1.5, kind === "build" ? 0.5 : 0.05));
-    return { kind, modelId, reason, messages, inputTokens, expected, reserve };
+    return { kind, modelId, reason, messages, inputTokens, expected, reserve, web };
   };
 
   const loadPending = async (req: FastifyRequest, ids: string[]) => {
@@ -515,12 +527,18 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
   app.post("/api/estimate", async (req) => {
     const b = z
-      .object({ conversationId: z.string(), content: z.string(), model: z.string().default("auto"), attachmentIds: z.array(z.string()).max(5).default([]) })
+      .object({
+        conversationId: z.string(),
+        content: z.string(),
+        model: z.string().default("auto"),
+        attachmentIds: z.array(z.string()).max(5).default([]),
+        webSearch: WEB_SEARCH_MODE,
+      })
       .parse(req.body);
     const conv = await loadConv(req, b.conversationId);
-    const t = await buildTurn(conv, b.content || " ", b.model, await loadPending(req, b.attachmentIds));
+    const t = await buildTurn(conv, b.content || " ", b.model, await loadPending(req, b.attachmentIds), b.webSearch);
     const m = catalog.get(t.modelId)!;
-    return { model: { id: m.id, label: m.label }, reason: t.reason, expected: t.expected };
+    return { model: { id: m.id, label: m.label }, reason: t.reason, expected: t.expected, webSearch: t.web };
   });
 
   // ---------- Enviar mensagem (resposta em streaming via SSE) ----------
@@ -528,12 +546,17 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.post("/api/conversations/:id/messages", async (req, reply) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const b = z
-      .object({ content: z.string().trim().min(1).max(50_000), model: z.string().default("auto"), attachmentIds: z.array(z.string()).max(5).default([]) })
+      .object({
+        content: z.string().trim().min(1).max(50_000),
+        model: z.string().default("auto"),
+        attachmentIds: z.array(z.string()).max(5).default([]),
+        webSearch: WEB_SEARCH_MODE,
+      })
       .parse(req.body);
     const { wid } = req.session!;
     const conv = await loadConv(req, id);
     const attachments = await loadPending(req, b.attachmentIds);
-    const turn = await buildTurn(conv, b.content, b.model, attachments);
+    const turn = await buildTurn(conv, b.content, b.model, attachments, b.webSearch);
     const model = catalog.get(turn.modelId)!;
     const actionId = `act_${randomUUID()}`;
     const ws = await pool.query(
@@ -590,14 +613,21 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       if (!res.writableEnded) abort.abort();
     });
 
-    send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: turn.reason, expected: turn.expected, privacy: business });
+    send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: turn.reason, expected: turn.expected, privacy: business, webSearch: turn.web });
 
     let output = "";
-    let usage: { inputTokens: number; outputTokens: number; costUSD?: number } | null = null;
+    let usage: StreamResult | null = null;
     let failure: unknown = null;
     try {
       usage = await d.provider.stream(
-        { model: model.providerModel, messages: turn.messages, maxTokens: LIMITS[turn.kind].maxTokens, signal: abort.signal, privacy: business },
+        {
+          model: model.providerModel,
+          messages: turn.messages,
+          maxTokens: LIMITS[turn.kind].maxTokens,
+          signal: abort.signal,
+          privacy: business,
+          webSearch: turn.web,
+        },
         (t) => {
           output += t;
           send("delta", { t });
@@ -618,11 +648,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         return res.end();
       }
 
-      const u = usage ?? { inputTokens: turn.inputTokens, outputTokens: approxTokens(output) };
+      const u: StreamResult = usage ?? { inputTokens: turn.inputTokens, outputTokens: approxTokens(output) };
+      // busca na web: no OpenRouter o custo já vem em costUSD; na Anthropic entra como custo de ferramenta
       const usageEvent = {
         mode: turn.kind,
         calls: [{ model: model.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }],
+        toolCostsUSD: u.webSearchCostUSD ?? 0,
       };
+      const searches = u.webSearches ?? 0;
+      const sources = turn.web && u.sources?.length ? u.sources : null;
       const settle = await engine.settle(wid, actionId, usageEvent);
 
       let artifactVersion: number | null = null;
@@ -639,18 +673,39 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       }
       const stored = turn.kind === "build" ? stripHtmlBlock(output, artifactVersion) : output;
       const msgId = `msg_${randomUUID()}`;
-      await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,$5)", [msgId, id, stored, model.id, settle.charged]);
+      await pool.query("insert into messages (id, conversation_id, role, content, model, credits, sources) values ($1,$2,'assistant',$3,$4,$5,$6)", [
+        msgId,
+        id,
+        stored,
+        model.id,
+        settle.charged,
+        sources ? JSON.stringify(sources) : null,
+      ]);
       await pool.query("update conversations set updated_at = now() where id = $1", [id]);
+      // tool_cost_usd: custo das buscas (informativo; no OpenRouter já está somado no custo real)
       await pool.query(
         `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
-         values ($1,$2,$3,$4,$5,$6,0,$7,$8,$9,$10) on conflict do nothing`,
-        [actionId, wid, turn.kind, `${turn.kind}:${model.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), settle.charged, settle.writeoff, req.session!.uid],
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict do nothing`,
+        [
+          actionId,
+          wid,
+          turn.kind,
+          `${turn.kind}:${model.id}${turn.web ? ":web" : ""}`,
+          u.inputTokens,
+          u.outputTokens,
+          searches * (d.provider.webSearchUSD ?? 0),
+          realCostBRL(usageEvent),
+          settle.charged,
+          settle.writeoff,
+          req.session!.uid,
+        ],
       );
 
       send("done", {
         messageId: msgId,
         content: stored,
         credits: settle.charged,
+        sources,
         artifactVersion,
         artifactHtml: html,
         partial: !!failure,

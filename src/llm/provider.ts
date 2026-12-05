@@ -1,3 +1,5 @@
+import { ANTHROPIC_WEB_SEARCH_USD, mergeSources, OPENROUTER_WEB_ENGINES, WEB_SEARCH, type OpenRouterWebEngine, type WebSource } from "./websearch.js";
+
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
 export interface ChatMsg {
@@ -19,8 +21,14 @@ export const approxInputTokens = (msgs: ChatMsg[]) =>
 export interface StreamResult {
   inputTokens: number;
   outputTokens: number;
-  /** Custo real em US$, quando o provedor informa. */
+  /** Custo real em US$, quando o provedor informa (no OpenRouter já inclui a busca na web). */
   costUSD?: number;
+  /** Buscas na web feitas nesta resposta. */
+  webSearches?: number;
+  /** Custo das buscas em US$ que NÃO está em costUSD (Anthropic direto cobra à parte). */
+  webSearchCostUSD?: number;
+  /** Fontes consultadas na web, sem repetição. */
+  sources?: WebSource[];
 }
 
 export interface StreamOptions {
@@ -30,10 +38,14 @@ export interface StreamOptions {
   signal?: AbortSignal;
   /** Privacidade reforçada (Business): só provedores que não guardam nem treinam com os dados. */
   privacy?: boolean;
+  /** Pesquisar na web antes de responder (preços, notícias, placares). */
+  webSearch?: boolean;
 }
 
 export interface LLMProvider {
   name: string;
+  /** Custo estimado de uma busca na web, em US$ (para estimar e reservar créditos). Sem valor = 0. */
+  webSearchUSD?: number;
   stream(opts: StreamOptions, onDelta: (text: string) => void): Promise<StreamResult>;
 }
 
@@ -52,8 +64,16 @@ export const approxTokens = (text: string) => Math.ceil(text.length / 4);
 
 export class OpenRouterProvider implements LLMProvider {
   name = "openrouter";
+  webSearchUSD: number;
 
-  constructor(private apiKey: string, private appUrl = "https://dohkotechnology.com.br", private baseUrl = "https://openrouter.ai/api/v1") {}
+  constructor(
+    private apiKey: string,
+    private appUrl = "https://dohkotechnology.com.br",
+    private baseUrl = "https://openrouter.ai/api/v1",
+    private webEngine: OpenRouterWebEngine = "exa",
+  ) {
+    this.webSearchUSD = OPENROUTER_WEB_ENGINES[webEngine];
+  }
 
   async stream(opts: StreamOptions, onDelta: (t: string) => void): Promise<StreamResult> {
     const res = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -72,6 +92,8 @@ export class OpenRouterProvider implements LLMProvider {
         max_tokens: opts.maxTokens,
         usage: { include: true },
         ...(opts.privacy ? { provider: { data_collection: "deny", zdr: true } } : {}),
+        // busca na web pelo plugin do OpenRouter: o custo vem somado em usage.cost
+        ...(opts.webSearch ? { plugins: [{ id: "web", engine: this.webEngine, max_results: WEB_SEARCH.maxResults }] } : {}),
       }),
     });
     if (!res.ok || !res.body) {
@@ -81,6 +103,7 @@ export class OpenRouterProvider implements LLMProvider {
 
     let output = "";
     let usage: StreamResult | null = null;
+    const sources: WebSource[] = [];
     const decoder = new TextDecoder();
     let buf = "";
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -99,7 +122,11 @@ export class OpenRouterProvider implements LLMProvider {
           continue;
         }
         if (json.error) throw new ProviderError(`OpenRouter: ${json.error.message ?? "erro"}`);
-        const delta = json.choices?.[0]?.delta?.content;
+        // fontes da busca: anotações url_citation (no delta durante o streaming ou na mensagem final)
+        const choice = json.choices?.[0];
+        const annotations = [...(choice?.delta?.annotations ?? []), ...(choice?.message?.annotations ?? [])];
+        if (annotations.length) mergeSources(sources, annotations.filter((a: any) => a?.type === "url_citation").map((a: any) => a.url_citation ?? {}));
+        const delta = choice?.delta?.content;
         if (delta) {
           output += delta;
           onDelta(delta);
@@ -113,12 +140,17 @@ export class OpenRouterProvider implements LLMProvider {
         }
       }
     }
-    return (
-      usage ?? {
-        inputTokens: approxInputTokens(opts.messages),
-        outputTokens: approxTokens(output),
-      }
-    );
+    const result: StreamResult = usage ?? {
+      inputTokens: approxInputTokens(opts.messages),
+      outputTokens: approxTokens(output),
+    };
+    if (opts.webSearch) {
+      result.webSearches = 1; // o plugin faz uma busca por pedido
+      result.sources = sources;
+      // sem o custo real do OpenRouter, a busca entra pela tabela
+      if (result.costUSD == null) result.webSearchCostUSD = this.webSearchUSD;
+    }
+    return result;
   }
 }
 
@@ -155,6 +187,7 @@ export function toAnthropic(messages: ChatMsg[]) {
 
 export class AnthropicProvider implements LLMProvider {
   name = "anthropic";
+  webSearchUSD = ANTHROPIC_WEB_SEARCH_USD;
 
   constructor(private apiKey: string, private baseUrl = "https://api.anthropic.com/v1") {}
 
@@ -174,6 +207,8 @@ export class AnthropicProvider implements LLMProvider {
         ...(system ? { system } : {}),
         messages,
         stream: true,
+        // ferramenta de busca do Claude (roda nos servidores da Anthropic, sem laço do nosso lado)
+        ...(opts.webSearch ? { tools: [{ type: "web_search_20260318", name: "web_search", max_uses: WEB_SEARCH.maxUses }] } : {}),
       }),
     });
     if (!res.ok || !res.body) {
@@ -185,6 +220,8 @@ export class AnthropicProvider implements LLMProvider {
     let input = 0;
     let outputTokens = 0;
     let gotUsage = false;
+    let searches = 0;
+    const sources: WebSource[] = [];
     const decoder = new TextDecoder();
     let buf = "";
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
@@ -206,18 +243,31 @@ export class AnthropicProvider implements LLMProvider {
           input = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
           outputTokens = u.output_tokens ?? 0;
           gotUsage = true;
+        } else if (json.type === "content_block_start" && json.content_block?.type === "web_search_tool_result") {
+          // sucesso = lista de resultados; erro = objeto com error_code (não interrompe a resposta)
+          const results = json.content_block.content;
+          if (Array.isArray(results)) mergeSources(sources, results.filter((r: any) => r?.type === "web_search_result"));
+        } else if (json.type === "content_block_delta" && json.delta?.type === "citations_delta" && json.delta.citation?.url) {
+          mergeSources(sources, [json.delta.citation]);
         } else if (json.type === "content_block_delta" && json.delta?.type === "text_delta" && json.delta.text) {
           output += json.delta.text;
           onDelta(json.delta.text);
         } else if (json.type === "message_delta" && json.usage) {
           outputTokens = json.usage.output_tokens ?? outputTokens;
+          searches = json.usage.server_tool_use?.web_search_requests ?? searches;
           gotUsage = true;
         }
       }
     }
-    return gotUsage
+    const result: StreamResult = gotUsage
       ? { inputTokens: input || approxInputTokens(opts.messages), outputTokens: outputTokens || approxTokens(output) }
       : { inputTokens: approxInputTokens(opts.messages), outputTokens: approxTokens(output) };
+    if (opts.webSearch) {
+      result.webSearches = searches;
+      result.webSearchCostUSD = searches * this.webSearchUSD; // a Anthropic cobra a busca à parte dos tokens
+      result.sources = sources;
+    }
+    return result;
   }
 }
 
@@ -227,6 +277,7 @@ export class AnthropicProvider implements LLMProvider {
 
 export class MockProvider implements LLMProvider {
   name = "mock";
+  webSearchUSD = 0;
 
   constructor(private delayMs = 15) {}
 
@@ -238,6 +289,8 @@ export class MockProvider implements LLMProvider {
     const isBuild = opts.messages.some((m) => m.role === "system" && msgText(m).includes("[DOHKO_BUILDER]"));
     const question = last.replace(/<arquivo[\s\S]*?<\/arquivo>/g, "").trim();
     let text = isBuild ? mockApp(question) : mockAnswer(question, opts.model);
+    const sources = opts.webSearch && !isBuild ? MOCK_SOURCES : undefined;
+    if (sources) text += `\n\n**Busca na web (simulada):** com a chave configurada, a Dohko pesquisaria agora e citaria as fontes, como [${sources[0].title}](${sources[0].url}).`;
     if (!isBuild && (files.length || images)) {
       text += `\n\nRecebi ${files.length ? `os arquivos: ${files.join(", ")}` : ""}${files.length && images ? " e " : ""}${images ? `${images} imagem(ns)` : ""}.`;
     }
@@ -247,9 +300,18 @@ export class MockProvider implements LLMProvider {
       onDelta(p);
       if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
     }
-    return { inputTokens: approxInputTokens(opts.messages), outputTokens: approxTokens(text) };
+    return {
+      inputTokens: approxInputTokens(opts.messages),
+      outputTokens: approxTokens(text),
+      ...(sources ? { webSearches: 1, webSearchCostUSD: 0, sources } : {}),
+    };
   }
 }
+
+const MOCK_SOURCES: WebSource[] = [
+  { url: "https://www.bcb.gov.br/", title: "Banco Central do Brasil (exemplo)" },
+  { url: "https://g1.globo.com/", title: "g1 (exemplo)" },
+];
 
 function mockAnswer(question: string, model: string) {
   return [

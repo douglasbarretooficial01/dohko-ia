@@ -126,7 +126,15 @@ export interface Message {
   model?: string | null;
   credits?: number | null;
   attachments?: AttachmentRef[];
+  /** Fontes da busca na web usadas na resposta. */
+  sources?: WebSource[] | null;
 }
+export interface WebSource {
+  url: string;
+  title: string;
+}
+/** Busca na web no chat: a Dohko decide pela pergunta, sempre ou nunca. */
+export type WebSearchMode = "auto" | "on" | "off";
 export interface Published {
   slug: string;
   version: number;
@@ -262,8 +270,14 @@ export const api = {
     req<{ title: string; artifactHtml: string; artifactVersion: number; message: Message }>("POST", `/api/conversations/${id}/template`, { template }),
   rename: (id: string, title: string) => req("PATCH", `/api/conversations/${id}`, { title }),
   remove: (id: string) => req("DELETE", `/api/conversations/${id}`),
-  estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = []) =>
-    req<{ model: { id: string; label: string }; reason: string; expected: number }>("POST", "/api/estimate", { conversationId, content, model, attachmentIds }),
+  estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = [], webSearch: WebSearchMode = "auto") =>
+    req<{ model: { id: string; label: string }; reason: string; expected: number; webSearch: boolean }>("POST", "/api/estimate", {
+      conversationId,
+      content,
+      model,
+      attachmentIds,
+      webSearch,
+    }),
   appData: (id: string, env: "test" | "live", collection?: string) =>
     req<AppData>("GET", `/api/conversations/${id}/data?env=${env}${collection ? `&collection=${encodeURIComponent(collection)}` : ""}`),
   deleteRecord: (id: string, recordId: string) => req("DELETE", `/api/conversations/${id}/data/${recordId}`),
@@ -290,15 +304,31 @@ export const api = {
 };
 
 export interface StreamHandlers {
-  onMeta: (d: { model: { id: string; label: string; vendor: string }; reason: string; expected: number; privacy?: boolean }) => void;
+  onMeta: (d: { model: { id: string; label: string; vendor: string }; reason: string; expected: number; privacy?: boolean; webSearch?: boolean }) => void;
   onDelta: (t: string) => void;
-  onDone: (d: { messageId: string; content: string; credits: number; artifactVersion: number | null; artifactHtml: string | null; balance: Balance }) => void;
+  onDone: (d: {
+    messageId: string;
+    content: string;
+    credits: number;
+    sources?: WebSource[] | null;
+    artifactVersion: number | null;
+    artifactHtml: string | null;
+    balance: Balance;
+  }) => void;
   onError: (d: { error: string; message?: string }) => void;
 }
 
 /** Envia a mensagem e lê a resposta em streaming (SSE sobre fetch). */
-export function sendMessage(convId: string, content: string, model: string, h: StreamHandlers, signal?: AbortSignal, attachmentIds: string[] = []) {
-  return streamPost(`/api/conversations/${convId}/messages`, { content, model, attachmentIds }, h, signal);
+export function sendMessage(
+  convId: string,
+  content: string,
+  model: string,
+  h: StreamHandlers,
+  signal?: AbortSignal,
+  attachmentIds: string[] = [],
+  webSearch: WebSearchMode = "auto",
+) {
+  return streamPost(`/api/conversations/${convId}/messages`, { content, model, attachmentIds, webSearch }, h, signal);
 }
 
 /** Erro de JavaScript relatado pela prévia do app. */
