@@ -15,6 +15,8 @@ export interface StatusInput {
   nodeEnv: string;
   appUrl: string;
   providerName: string;
+  /** Alguma chave configurada gera imagens (só aparece para o admin). */
+  imagesAvailable?: boolean;
   stripeSecretKey: string;
   stripeWebhookSecret: string;
   resendApiKey: string;
@@ -33,7 +35,10 @@ export function buildConfigStatus(i: StatusInput): StatusItem[] {
       label: "IA de verdade (Anthropic, OpenAI, Gemini ou OpenRouter)",
       ok: i.providerName !== "mock",
       required: true,
-      detail: i.providerName === "mock" ? "Modo simulado: respostas e apps de exemplo, sem custo." : `Respostas dos modelos reais, por: ${describeProviders(i.providerName)}.`,
+      detail:
+        i.providerName === "mock"
+          ? "Modo simulado: respostas e apps de exemplo, sem custo."
+          : `Respostas dos modelos reais, por: ${describeProviders(i.providerName)}.${i.imagesAvailable === false ? " Imagens desligadas: falta a chave da OpenAI, do Gemini ou do OpenRouter." : ""}`,
       howTo:
         "Crie as chaves em console.anthropic.com (Claude), platform.openai.com (GPT e imagens) e aistudio.google.com (Gemini e imagens), ou uma só em openrouter.ai/keys, e rode: sh scripts/configurar.sh",
     },

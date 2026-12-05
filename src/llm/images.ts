@@ -169,11 +169,15 @@ export function imageReply(prompt: string, model: ImageModelInfo, aspect: Aspect
   return `${edited ? "Ajustei a imagem" : "Criei a imagem"} com o **${model.label}** (formato ${aspect}): _${p.replace(/[_*`]/g, "")}_\n\nPara mudar algo, é só pedir, por exemplo: "agora deixe o fundo branco".`;
 }
 
-/** Mensagem quando nenhuma chave configurada gera imagens (ex.: só a da Anthropic). Não cobra nada. */
+/**
+ * Mensagem para o cliente quando nenhuma chave configurada gera imagens (ex.: só a da Anthropic). Não cobra nada.
+ * Regra do dono: o cliente só vê o nome "Dohko IA Online", nunca o de outra IA ou fornecedor. Quem
+ * administra vê o motivo no log ao subir ("imagens: indisponível") e em GET /api/admin/status.
+ */
 export const NO_IMAGE_PROVIDER_REPLY = [
-  "Para gerar imagens, a Dohko precisa de uma chave que crie imagens: **OpenAI** (GPT Image), **Google Gemini** (Nano Banana) ou **OpenRouter** (todos os modelos de imagem).",
+  "A criação de imagens ainda não está ativada na **Dohko IA Online**.",
   "",
-  "O Claude responde e analisa imagens, mas não cria. Rode `sh scripts/configurar.sh` e cole uma dessas chaves. Nenhum crédito foi cobrado.",
+  "Assim que for liberada, é só pedir de novo. Nenhum crédito foi cobrado.",
 ].join("\n");
 
 // ---------------------------------------------------------------------------

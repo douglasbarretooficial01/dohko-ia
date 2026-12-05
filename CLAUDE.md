@@ -51,7 +51,7 @@ src/
                        images.ts: geração de imagens no chat ("crie uma imagem de…", botão "Imagem", ajuste "agora deixe o fundo…"
                        usa a imagem anterior como referência). GPT Image pela OpenAI direto, Nano Banana pelo Gemini direto, todos pelo
                        OpenRouter (POST /api/v1/images, base64, custo em usage.cost); pelas diretas o custo é o estUSD do catálogo.
-                       Modelos de imagem sem chave saem do menu; só com a Anthropic não gera (o chat explica e não cobra). Catálogo em DEFAULT_IMAGE_MODELS ou
+                       Modelos de imagem sem chave saem do menu; só com a Anthropic não gera (o chat diz que não está ativada, sem citar fornecedor, e não cobra). Catálogo em DEFAULT_IMAGE_MODELS ou
                        DOHKO_IMAGE_MODELS. A imagem vira attachment (kind "image") da resposta; action_usage com task_type
                        "image:<modelo>" e tool_cost_usd = custo real. Nunca aceitar SVG de volta (decodeImage só png/jpeg/webp).
   billing/stripe.ts    checkout, recarga, webhooks

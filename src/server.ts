@@ -64,6 +64,7 @@ const app = buildApp({
       nodeEnv: env.NODE_ENV,
       appUrl: env.APP_URL,
       providerName: provider.name,
+      imagesAvailable: !!provider.generateImage,
       stripeSecretKey: env.STRIPE_SECRET_KEY,
       stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
       resendApiKey: env.RESEND_API_KEY,
