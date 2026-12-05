@@ -44,14 +44,20 @@ No `.env`, coloque seu e-mail em `ADMIN_EMAILS=voce@empresa.com` (vários separa
 
 ### Ligar a IA de verdade
 
-Escolha uma das duas chaves e rode `sh scripts/configurar.sh` (passo 1/6):
+Cole as chaves que quiser em `sh scripts/configurar.sh` (passo 1/6). Todas são opcionais e podem ser combinadas:
 
-- **Claude direto** ([console.anthropic.com](https://console.anthropic.com): *Billing* para colocar créditos, *API Keys* para criar a chave `sk-ant-…`). A Dohko responde só com Claude Haiku e Claude Sonnet.
-- **OpenRouter** ([openrouter.ai/keys](https://openrouter.ai/keys), chave `sk-or-…`): Claude, GPT e Gemini numa conta só, com o roteador Dohko One escolhendo entre todos.
+| Chave | Onde criar | O que liga |
+|---|---|---|
+| Anthropic (`sk-ant-…`) | [console.anthropic.com](https://console.anthropic.com) (*Billing* e *API Keys*) | Claude Haiku e Claude Sonnet, busca na web do Claude |
+| OpenAI (`sk-…`) | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | GPT Luna, Terra e Sol, busca na web, imagens GPT Image |
+| Google Gemini (`AIza…`) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) (ative o faturamento) | Gemini Flash e Carbon, Busca Google, imagens Nano Banana |
+| OpenRouter (`sk-or-…`) | [openrouter.ai/keys](https://openrouter.ai/keys) | Todos os modelos numa conta só, mais FLUX, Seedream e Recraft |
+
+Cada modelo vai primeiro pela chave direta do fornecedor dele (sem a taxa do OpenRouter). Se ela falhar antes de começar a responder (fora do ar, limite, chave recusada), a Dohko tenta sozinha pelo OpenRouter. Modelos sem nenhuma chave que os atenda somem do menu, e o Dohko One escolhe entre os que sobraram. Para não depender do OpenRouter, basta ter as três chaves diretas; com o OpenRouter junto, ele vira a reserva.
 
 A assinatura Claude Pro/Max não serve aqui: apps precisam de uma chave de API, paga por uso.
 
-Com o OpenRouter, uma única chave dá acesso a todos os modelos. O OpenRouter informa o custo real de cada resposta, e é esse valor que o motor de créditos cobra (com a margem configurada).
+Pelo OpenRouter, o custo real de cada resposta vem dele. Pelas chaves diretas, o motor de créditos calcula pelos tokens e pela tabela de preços do catálogo (imagens pelo custo estimado de cada modelo), sempre com a margem configurada.
 
 ### Recuperação de senha (e-mail)
 
@@ -144,7 +150,7 @@ sudo sh instalar-vps.sh ia.dohko.com.br voce@dohko.com.br
 
 O instalador confere o domínio, instala o Docker, baixa o código em `/opt/dohko-ia`, gera o `.env` de produção com segredos novos, sobe banco + API + Caddy (HTTPS automático) e agenda o backup diário em `/var/backups/dohko` (14 dias). Ele **para sem mexer em nada** se as portas 80/443 já estiverem em uso por outro sistema, e só libera portas no firewall se o `ufw` já estiver ativo.
 
-Em seguida, configure as chaves de produção (OpenRouter, Stripe **live**, Resend, login corporativo):
+Em seguida, configure as chaves de produção (IA, Stripe **live**, Resend, login corporativo):
 
 ```bash
 cd /opt/dohko-ia && sh scripts/configurar.sh
@@ -181,7 +187,7 @@ src/
   routes/experts.ts  especialistas e base de conhecimento
   routes/team.ts     convites, membros e troca de workspace
   uploads.ts         leitura de PDF, Word, Excel, CSV, texto e imagens
-  llm/               catálogo de modelos, Dohko One, OpenRouter, modo simulado, prompts
+  llm/               catálogo de modelos, Dohko One, provedores (Anthropic, OpenAI, Gemini, OpenRouter, com troca automática), modo simulado, prompts
   credits/           motor de créditos (preço, reserva, cobrança, ledger)
   billing/           Stripe (checkout, recarga, webhooks)
   app.ts             servidor HTTP, rotas internas e entrega do front

@@ -15,7 +15,7 @@ npm run dev                                 # API com hot reload (com `docker co
 npm run dev:web                             # front em :5173, repassa /api para :3000
 npm run typecheck && (cd web && npx tsc --noEmit)
 npm run check:models                        # confere o catálogo contra a lista pública do OpenRouter (IDs, preços, imagem)
-sh scripts/configurar.sh                    # pergunta, testa e grava as chaves no .env (OpenRouter, Stripe, Resend, SSO, admins)
+sh scripts/configurar.sh                    # pergunta, testa e grava as chaves no .env (Anthropic, OpenAI, Gemini, OpenRouter, Stripe, Resend, SSO, admins)
 sudo sh scripts/instalar-vps.sh <domínio> <email>   # instalação na VPS (para se 80/443 estiverem ocupadas; não ativa firewall)
 npm run check:pricing                       # confere se a tabela continua ≥15% abaixo da Lovable no câmbio do dia (PTAX)
 TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test   # criar antes: docker compose exec db createdb -U dohko dohko_test
@@ -23,7 +23,7 @@ TEST_DATABASE_URL=postgresql://dohko:dohko@localhost:5432/dohko_test npm test   
 
 Sempre rode typecheck (API e web) e a suíte completa com `TEST_DATABASE_URL` antes de dizer que algo está pronto. Sem `TEST_DATABASE_URL`, os testes de integração são pulados silenciosamente.
 
-Provedor de IA ao subir: `OPENROUTER_API_KEY` (Claude, GPT, Gemini) > `ANTHROPIC_API_KEY` (só Claude, catálogo `ANTHROPIC_MODELS`) > modo simulado. Sem nenhuma das duas, o app roda em **modo simulado** (`MockProvider`): respostas e apps de exemplo, sem custo. Os testes usam o mock.
+Provedor de IA ao subir (`setupProviders` em `src/llm/routing.ts`): chaves diretas `ANTHROPIC_API_KEY` (Claude), `OPENAI_API_KEY` (GPT, GPT Image) e `GEMINI_API_KEY` (Gemini, Nano Banana), e/ou `OPENROUTER_API_KEY` (tudo). Cada modelo vai primeiro pela chave direta do fornecedor (prefixo do `providerModel`) e, se falhar **antes do primeiro pedaço de texto**, pelo OpenRouter; depois de começar a responder nunca troca. Modelos sem chave que os atenda saem do catálogo e os níveis do Dohko One caem para outro disponível (`resolveTierDefaults`). Sem nenhuma chave, o app roda em **modo simulado** (`MockProvider`): respostas e apps de exemplo, sem custo. Os testes usam o mock.
 
 ## Arquitetura
 
@@ -41,13 +41,17 @@ src/
   sdk/                 window.dohko injetado nos apps (enviar, listar, pix, qrcode, whatsapp); pix.ts = BR Code do Banco Central
   audit.ts             histórico de auditoria do workspace
   credits/             motor de créditos (pricing, engine, repo em memória e Postgres)
-  llm/                 models.ts (catálogo + IDs do OpenRouter), router.ts (Dohko One), provider.ts (OpenRouter, Anthropic direto e mock), prompts.ts
-                       websearch.ts: busca na web no chat (quando pesquisar, instrução com a data, fontes). Usa a própria chave de IA:
-                       plugin "web" do OpenRouter (motor em WEB_SEARCH_ENGINE, custo já vem em usage.cost) ou ferramenta web_search
-                       do Claude direto (US$ 0,01 por busca, entra como toolCostsUSD). Construtor de apps nunca pesquisa.
+  llm/                 models.ts (catálogo + IDs do OpenRouter; ID direto = sem prefixo, Claude com hífen, ou campo `direct`), router.ts (Dohko One),
+                       provider.ts (OpenRouter, Anthropic direto e mock), direct.ts (OpenAI direto pela API Responses e Gemini direto),
+                       routing.ts (RoutedProvider: escolhe a chave por modelo e troca de caminho em caso de falha), prompts.ts
+                       websearch.ts: busca na web no chat (quando pesquisar, instrução com a data, fontes). Usa a chave que atende o modelo:
+                       plugin "web" do OpenRouter (motor em WEB_SEARCH_ENGINE, custo já vem em usage.cost), web_search do Claude ou da
+                       OpenAI direto (US$ 0,01 por busca) ou Busca Google do Gemini (US$ 0,014 por consulta); nas diretas o custo entra
+                       como toolCostsUSD. Construtor de apps nunca pesquisa.
                        images.ts: geração de imagens no chat ("crie uma imagem de…", botão "Imagem", ajuste "agora deixe o fundo…"
-                       usa a imagem anterior como referência). Só com OpenRouter (POST /api/v1/images, mesma chave, base64, custo
-                       em usage.cost); Anthropic direto não gera (o chat explica e não cobra). Catálogo em DEFAULT_IMAGE_MODELS ou
+                       usa a imagem anterior como referência). GPT Image pela OpenAI direto, Nano Banana pelo Gemini direto, todos pelo
+                       OpenRouter (POST /api/v1/images, base64, custo em usage.cost); pelas diretas o custo é o estUSD do catálogo.
+                       Modelos de imagem sem chave saem do menu; só com a Anthropic não gera (o chat diz que não está ativada, sem citar fornecedor, e não cobra). Catálogo em DEFAULT_IMAGE_MODELS ou
                        DOHKO_IMAGE_MODELS. A imagem vira attachment (kind "image") da resposta; action_usage com task_type
                        "image:<modelo>" e tool_cost_usd = custo real. Nunca aceitar SVG de volta (decodeImage só png/jpeg/webp).
   billing/stripe.ts    checkout, recarga, webhooks
@@ -95,7 +99,7 @@ test/                  vitest; fixtures em test/fixtures
 
 Histórico completo e próximos passos combinados: `docs/HANDOFF.md`.
 
-1. **Chave de IA** (`ANTHROPIC_API_KEY` ou `OPENROUTER_API_KEY`): sem ela o app fica em modo simulado. No Mac ainda está vazia.
+1. **Chaves de IA** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e/ou `OPENROUTER_API_KEY`): sem nenhuma o app fica em modo simulado. No Mac ainda estão vazias.
 2. **Publicar online** em shioncorp.com.br numa VPS existente (subdomínio e VPS a confirmar). A VPS `dohko` roda VoIP: conferir portas 80/443 antes; nunca mexer no firewall dela.
 3. Stripe (chaves e webhook), Resend, login corporativo: pelo `scripts/configurar.sh`.
 4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → ~~correção automática grátis de erros da prévia~~ (feito) → ~~busca na web no chat~~ (feita) → ~~geração de imagens no chat~~ (feita) → WhatsApp como canal, OCR.

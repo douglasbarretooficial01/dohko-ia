@@ -9,9 +9,9 @@ import { migrate } from "./db/migrate.js";
 import { createPool } from "./db/pool.js";
 import { env, stripePrices } from "./env.js";
 import { startJobs } from "./jobs.js";
-import { ANTHROPIC_MODELS, ANTHROPIC_TIER_DEFAULT, DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
+import { DEFAULT_MODELS, ModelCatalog, resolveTierDefaults, TIER_DEFAULT } from "./llm/models.js";
 import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_MODELS, ImageCatalog } from "./llm/images.js";
-import { AnthropicProvider, MockProvider, OpenRouterProvider } from "./llm/provider.js";
+import { setupProviders } from "./llm/routing.js";
 import { ResendMailer } from "./mail.js";
 import { ssoProvidersFromEnv } from "./routes/sso.js";
 import { buildConfigStatus } from "./config-status.js";
@@ -21,25 +21,26 @@ CONFIG.usdToBrl = env.USD_TO_BRL;
 const pool = createPool(env.DATABASE_URL);
 await migrate(pool);
 
-// Provedor de IA: OpenRouter (vários fornecedores) > Anthropic direto (só Claude) > modo simulado
-const anthropicOnly = !env.OPENROUTER_API_KEY && !!env.ANTHROPIC_API_KEY;
-const provider = env.OPENROUTER_API_KEY
-  ? new OpenRouterProvider(env.OPENROUTER_API_KEY, env.APP_URL, undefined, env.WEB_SEARCH_ENGINE)
-  : env.ANTHROPIC_API_KEY
-    ? new AnthropicProvider(env.ANTHROPIC_API_KEY)
-    : new MockProvider();
-const baseModels = anthropicOnly ? ANTHROPIC_MODELS : DEFAULT_MODELS;
-const baseTiers = anthropicOnly ? ANTHROPIC_TIER_DEFAULT : TIER_DEFAULT;
-const catalog = new ModelCatalog(
-  env.DOHKO_MODELS ? JSON.parse(env.DOHKO_MODELS) : baseModels,
-  env.DOHKO_TIER_DEFAULT ? { ...baseTiers, ...JSON.parse(env.DOHKO_TIER_DEFAULT) } : baseTiers,
-);
-
-// Imagens no chat: mesma chave do OpenRouter (a Anthropic direto não gera imagens)
-const imageCatalog = new ImageCatalog(
+// Provedor de IA: chaves diretas (Anthropic, OpenAI, Gemini) e/ou OpenRouter, com troca automática
+// de caminho quando um falha antes de responder. Sem nenhuma chave: modo simulado.
+// Os catálogos ficam só com o que as chaves configuradas atendem.
+const setup = setupProviders(
+  {
+    openrouterKey: env.OPENROUTER_API_KEY,
+    anthropicKey: env.ANTHROPIC_API_KEY,
+    openaiKey: env.OPENAI_API_KEY,
+    geminiKey: env.GEMINI_API_KEY,
+    appUrl: env.APP_URL,
+    webSearchEngine: env.WEB_SEARCH_ENGINE,
+  },
+  env.DOHKO_MODELS ? JSON.parse(env.DOHKO_MODELS) : DEFAULT_MODELS,
   env.DOHKO_IMAGE_MODELS ? JSON.parse(env.DOHKO_IMAGE_MODELS) : DEFAULT_IMAGE_MODELS,
-  env.DOHKO_IMAGE_DEFAULT || DEFAULT_IMAGE_MODEL,
+  (f) => console.warn(`provedor de IA: ${f.from} falhou com ${f.model} (${f.error.slice(0, 160)}); tentando ${f.to}`),
 );
+const provider = setup.provider;
+const wantedTiers = env.DOHKO_TIER_DEFAULT ? { ...TIER_DEFAULT, ...JSON.parse(env.DOHKO_TIER_DEFAULT) } : TIER_DEFAULT;
+const catalog = new ModelCatalog(setup.models, resolveTierDefaults(setup.models, wantedTiers));
+const imageCatalog = new ImageCatalog(setup.imageModels, env.DOHKO_IMAGE_DEFAULT || DEFAULT_IMAGE_MODEL);
 
 const engine = new CreditEngine(new PostgresRepo(pool));
 const app = buildApp({
@@ -63,6 +64,7 @@ const app = buildApp({
       nodeEnv: env.NODE_ENV,
       appUrl: env.APP_URL,
       providerName: provider.name,
+      imagesAvailable: !!provider.generateImage,
       stripeSecretKey: env.STRIPE_SECRET_KEY,
       stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
       resendApiKey: env.RESEND_API_KEY,
@@ -74,7 +76,9 @@ const app = buildApp({
   webDir: join(dirname(fileURLToPath(import.meta.url)), "../web/dist"),
 });
 
-app.log.info(`provedor de IA: ${provider.name}${provider.name === "mock" ? " (modo simulado — rode sh scripts/configurar.sh e cole a chave do Claude ou do OpenRouter)" : ""}`);
+app.log.info(
+  `provedor de IA: ${provider.name}${provider.name === "mock" ? " (modo simulado — rode sh scripts/configurar.sh e cole a chave da Anthropic, OpenAI, Gemini ou OpenRouter)" : ""} · modelos: ${catalog.models.map((m) => m.id).join(", ")} · imagens: ${provider.generateImage ? imageCatalog.models.map((m) => m.id).join(", ") : "indisponível"}`,
+);
 
 const timer = env.JOBS_ENABLED ? startJobs(pool, engine) : undefined;
 
