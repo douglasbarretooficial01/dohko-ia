@@ -259,10 +259,19 @@ export function buildApp(d: AppDeps) {
   // ---------- Front (SPA) ----------
 
   if (d.webDir && existsSync(d.webDir)) {
-    app.register(fastifyStatic, { root: d.webDir, wildcard: false });
+    app.register(fastifyStatic, {
+      root: d.webDir,
+      wildcard: false,
+      // arquivos do Vite têm hash no nome: o navegador guarda por 1 ano e não pergunta de novo;
+      // o index.html é sempre conferido, para cada versão nova chegar na hora
+      setHeaders: (res, path) => {
+        if (/[\\/]assets[\\/]/.test(path)) res.header("cache-control", "public, max-age=31536000, immutable");
+        else if (path.endsWith("index.html")) res.header("cache-control", "no-cache");
+      },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === "GET" && !req.url.startsWith("/api/") && !INTERNAL.some((p) => req.url.startsWith(p))) {
-        return reply.sendFile("index.html");
+        return reply.header("cache-control", "no-cache").sendFile("index.html");
       }
       return reply.code(404).send({ error: "NAO_ENCONTRADO" });
     });

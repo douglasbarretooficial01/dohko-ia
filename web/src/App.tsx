@@ -1,14 +1,23 @@
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { api, ApiError, type ConvSummary, type ExpertSummary, type Me, type ModelInfo } from "./api";
-import { AdminPanel } from "./components/AdminPanel";
 import { Auth } from "./components/Auth";
 import { ChangePassword } from "./components/ChangePassword";
-import { ExpertsModal } from "./components/ExpertsModal";
-import { TeamModal } from "./components/TeamModal";
-import { PasswordModal } from "./components/PasswordModal";
-import { PlansModal } from "./components/PlansModal";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace } from "./components/Workspace";
+import { KeepMounted } from "./ui/KeepMounted";
+import { lazyWithPreload, whenIdle } from "./ui/lazy";
+import { forgetConversation, prefetchConversation } from "./ui/prefetch";
+import { navigate, parseRoute, routePath, usePathname } from "./ui/router";
+
+// telas pouco usadas saem do pacote inicial e são pré-carregadas com o navegador ocioso
+const AdminPanel = lazyWithPreload(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const PlansModal = lazyWithPreload(() => import("./components/PlansModal").then((m) => ({ default: m.PlansModal })));
+const ExpertsModal = lazyWithPreload(() => import("./components/ExpertsModal").then((m) => ({ default: m.ExpertsModal })));
+const TeamModal = lazyWithPreload(() => import("./components/TeamModal").then((m) => ({ default: m.TeamModal })));
+const PasswordModal = lazyWithPreload(() => import("./components/PasswordModal").then((m) => ({ default: m.PasswordModal })));
+
+/** Quantas conversas ficam vivas (montadas e escondidas) para a troca ser instantânea. */
+const KEEP_ALIVE = 4;
 
 export interface ModelsData {
   auto: { id: string; label: string; description: string };
@@ -20,11 +29,14 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [models, setModels] = useState<ModelsData | null>(null);
   const [convs, setConvs] = useState<ConvSummary[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const route = parseRoute(usePathname());
+  const activeId = route.name === "conv" ? route.id : null;
+  const adminOpen = route.name === "admin";
+  // conversas abertas recentemente, da mais recente para a mais antiga (ficam montadas)
+  const [alive, setAlive] = useState<string[]>([]);
   const [plansOpen, setPlansOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [adminOpen, setAdminOpen] = useState(false);
   const [experts, setExperts] = useState<ExpertSummary[]>([]);
   const [expertsOpen, setExpertsOpen] = useState<{ id?: string | null } | null>(null);
   const [teamOpen, setTeamOpen] = useState(false);
@@ -64,6 +76,34 @@ export function App() {
     refreshExperts();
   }, [me?.user.id, me?.workspace.id, refreshConvs, refreshExperts]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // abrir uma conversa a coloca no topo das "vivas"; a mais antiga além do limite é desmontada
+  useEffect(() => {
+    if (activeId) setAlive((a) => (a[0] === activeId ? a : [activeId, ...a.filter((x) => x !== activeId)].slice(0, KEEP_ALIVE)));
+  }, [activeId]);
+
+  // com tudo carregado, baixa em segundo plano as telas que abrem por clique
+  useEffect(() => {
+    if (!me || me.mustChangePassword) return;
+    whenIdle(() => {
+      PlansModal.preload();
+      ExpertsModal.preload();
+      TeamModal.preload();
+      PasswordModal.preload();
+      if (me.isAdmin) AdminPanel.preload();
+    });
+  }, [me?.user.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // /painel aberto por quem não é administrador volta para o início
+  useEffect(() => {
+    if (me && adminOpen && !me.isAdmin) navigate(routePath.home(), { replace: true });
+  }, [me, adminOpen]);
+
+  const closeAll = () => {
+    setAlive([]);
+    forgetConversation();
+    navigate(routePath.home(), { replace: true });
+  };
+
   // já logado e abriu um link de convite: entra na equipe
   useEffect(() => {
     if (!me || !invite) return;
@@ -77,16 +117,15 @@ export function App() {
 
   const switchWorkspace = async (id: string) => {
     await api.switchWorkspace(id);
-    setActiveId(null);
-    setAdminOpen(false);
+    closeAll();
     setMe(await api.me());
   };
 
   const newConversation = async (kind: "chat" | "build", expertId?: string) => {
     const c = await api.createConversation(kind, expertId);
+    prefetchConversation(c.id);
     setConvs((cs) => [c, ...cs]);
-    setActiveId(c.id);
-    setAdminOpen(false);
+    navigate(routePath.conv(c.id));
     setMenuOpen(false);
   };
 
@@ -94,14 +133,14 @@ export function App() {
     await api.logout();
     setMe(null);
     setConvs([]);
-    setActiveId(null);
+    closeAll();
   };
 
   useEffect(() => {
     if (ssoError) history.replaceState(null, "", "/");
   }, [ssoError]);
 
-  if (loading) return <div className="splash"><div className="logo-mark big">D</div></div>;
+  if (loading) return <div className="splash"><div className="logo-mark big"><img src="/dohko-icone.png" alt="Dohko" /></div></div>;
   // link de redefinição de senha tem prioridade, mesmo com alguém logado neste navegador
   if (!me || resetToken)
     return (
@@ -137,20 +176,23 @@ export function App() {
         convs={convs}
         activeId={activeId}
         onSelect={(id) => {
-          setActiveId(id);
-          setAdminOpen(false);
+          navigate(routePath.conv(id));
           setMenuOpen(false);
         }}
+        onPrefetch={(id) => !alive.includes(id) && prefetchConversation(id)}
         onAdmin={() => {
-          setAdminOpen(true);
-          setActiveId(null);
+          navigate(routePath.admin());
           setMenuOpen(false);
         }}
+        onAdminHover={() => AdminPanel.preload()}
+        adminActive={adminOpen}
         onNew={newConversation}
         onDelete={async (id) => {
           await api.remove(id);
           setConvs((cs) => cs.filter((c) => c.id !== id));
-          if (activeId === id) setActiveId(null);
+          setAlive((a) => a.filter((x) => x !== id));
+          forgetConversation(id);
+          if (activeId === id) navigate(routePath.home(), { replace: true });
         }}
         onPlans={() => setPlansOpen(true)}
         onLogout={logout}
@@ -173,22 +215,38 @@ export function App() {
       <div className="backdrop" onClick={() => setMenuOpen(false)} />
       <main className="main">
         <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="Abrir menu">☰</button>
-        {adminOpen ? (
-          <AdminPanel onClose={() => setAdminOpen(false)} />
-        ) : activeId && models ? (
-          <Workspace
-            key={activeId}
-            convId={activeId}
-            models={models}
-            onBalance={(balance) => setMe((m) => (m ? { ...m, balance } : m))}
-            onTitle={(title) => setConvs((cs) => cs.map((c) => (c.id === activeId ? { ...c, title } : c)))}
-            onActivity={refreshConvs}
-            onNeedCredits={() => setPlansOpen(true)}
-          />
-        ) : (
+        {/* Dohko UI: cada tela fica montada depois de aberta; trocar só mostra/esconde */}
+        <KeepMounted active={route.name === "home"}>
           <Home name={me.user.name} onNew={newConversation} />
+        </KeepMounted>
+        {me.isAdmin && (
+          <KeepMounted active={adminOpen}>
+            <Suspense fallback={<div className="d-loading" />}>
+              <AdminPanel onClose={() => navigate(routePath.home())} />
+            </Suspense>
+          </KeepMounted>
         )}
+        {models
+          ? alive.map((id) => (
+              <div key={id} className="d-view" hidden={id !== activeId}>
+                <Workspace
+                  convId={id}
+                  active={id === activeId}
+                  models={models}
+                  onBalance={(balance) => setMe((m) => (m ? { ...m, balance } : m))}
+                  onTitle={(title) => setConvs((cs) => cs.map((c) => (c.id === id ? { ...c, title } : c)))}
+                  onActivity={refreshConvs}
+                  onNeedCredits={() => setPlansOpen(true)}
+                  onMissing={() => {
+                    setAlive((a) => a.filter((x) => x !== id));
+                    if (id === activeId) navigate(routePath.home(), { replace: true });
+                  }}
+                />
+              </div>
+            ))
+          : activeId && <div className="d-view d-loading" />}
       </main>
+      <Suspense fallback={null}>
       {plansOpen && (
         <PlansModal
           me={me}
@@ -213,6 +271,7 @@ export function App() {
       )}
       {teamOpen && <TeamModal me={me} onClose={() => setTeamOpen(false)} />}
       {passwordOpen && <PasswordModal onClose={() => setPasswordOpen(false)} onDone={() => { setPasswordOpen(false); flash("Senha alterada. Outros aparelhos conectados vão pedir login de novo."); }} />}
+      </Suspense>
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
@@ -221,7 +280,7 @@ export function App() {
 function Home({ name, onNew }: { name: string; onNew: (k: "chat" | "build") => void }) {
   return (
     <div className="home">
-      <div className="logo-mark big">D</div>
+      <div className="logo-mark big"><img src="/dohko-icone.png" alt="Dohko" /></div>
       <h1>Olá, {name.split(" ")[0]}. O que vamos fazer hoje?</h1>
       <p className="muted">Converse com os melhores modelos de IA ou descreva um app e veja ele nascer.</p>
       <div className="home-cards">

@@ -4,14 +4,20 @@ import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
 import { Preview } from "./Preview";
+import { takeConversation } from "../ui/prefetch";
+import { Segmented } from "../ui/Segmented";
 
 interface Props {
   convId: string;
+  /** false quando a conversa está aberta em segundo plano (Dohko UI mantém viva para troca instantânea) */
+  active?: boolean;
   models: ModelsData;
   onBalance: (b: Balance) => void;
   onTitle: (t: string) => void;
   onActivity: () => void;
   onNeedCredits: () => void;
+  /** a conversa não existe mais (apagada, outro workspace, link velho) */
+  onMissing?: () => void;
 }
 
 type PendingFile = (UploadedFile & { uploading?: false }) | { id: string; name: string; kind: "text" | "image"; uploading: true; preview?: string };
@@ -44,7 +50,7 @@ const BUILD_SUGGESTIONS = [
   "Uma calculadora de preço de venda com custos, impostos e margem",
 ];
 
-export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNeedCredits }: Props) {
+export function Workspace({ convId, active = true, models, onBalance, onTitle, onActivity, onNeedCredits, onMissing }: Props) {
   const [conv, setConv] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<LiveMessage[]>([]);
   const [input, setInput] = useState("");
@@ -59,6 +65,9 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   const [published, setPublished] = useState<Published | null>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [dragging, setDragging] = useState(false);
+  // celular: chat e prévia viram abas (no computador ficam lado a lado)
+  const [pane, setPane] = useState<"chat" | "preview">("chat");
+  const [unseenVersion, setUnseenVersion] = useState(false);
   const [templates, setTemplates] = useState<AppTemplate[]>([]);
   const [applying, setApplying] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -67,15 +76,29 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    api.conversation(convId).then((c) => {
-      setConv(c);
-      setMessages(c.messages);
-      setHtml(c.artifactHtml);
-      setVersion(c.artifactVersion);
-      setPublished(c.published);
-    });
-    return () => abortRef.current?.abort();
-  }, [convId]);
+    let live = true;
+    takeConversation(convId)
+      .then((c) => {
+        if (!live) return;
+        setConv(c);
+        setMessages(c.messages);
+        setHtml(c.artifactHtml);
+        setVersion(c.artifactVersion);
+        setPublished(c.published);
+      })
+      .catch((e) => {
+        if (live && e instanceof ApiError && e.status !== 401) onMissing?.();
+      });
+    return () => {
+      live = false;
+      abortRef.current?.abort();
+    };
+  }, [convId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // voltou para esta conversa: cursor no campo de texto (só com mouse, para não abrir o teclado do celular)
+  useEffect(() => {
+    if (active && matchMedia("(pointer: fine)").matches) taRef.current?.focus({ preventScroll: true });
+  }, [active]);
 
   // modelos prontos aparecem só num app ainda vazio
   const emptyBuild = conv?.kind === "build" && version === 0 && messages.length === 0;
@@ -91,6 +114,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
       const r = await api.useAppTemplate(convId, t.key);
       setHtml(r.artifactHtml);
       setVersion(r.artifactVersion);
+      setUnseenVersion(true);
       setMessages([r.message]);
       setConv((c) => (c ? { ...c, title: r.title } : c));
       onTitle(r.title);
@@ -187,6 +211,7 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
             if (d.artifactHtml) {
               setHtml(d.artifactHtml);
               setVersion(d.artifactVersion ?? 0);
+              setUnseenVersion(true);
             }
             if (isFirst) onTitle(content.replace(/\s+/g, " ").slice(0, 60));
             onActivity();
@@ -238,7 +263,12 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
     }
   };
 
-  if (!conv) return <div className="center muted">Carregando…</div>;
+  if (!conv)
+    return (
+      <div className="d-skeleton d-loading" aria-label="Carregando conversa">
+        <i /><i /><i />
+      </div>
+    );
   const isBuild = conv.kind === "build";
   const suggestions = isBuild ? BUILD_SUGGESTIONS : CHAT_SUGGESTIONS;
 
@@ -394,10 +424,24 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   );
 
   if (!isBuild) return chat;
+  const showPane = (p: "chat" | "preview") => {
+    setPane(p);
+    if (p === "preview") setUnseenVersion(false);
+  };
   return (
-    <div className="build-split">
+    <div className="build-split" data-pane={pane}>
+      <Segmented
+        className="pane-tabs"
+        label="Ver chat ou prévia"
+        value={pane}
+        onChange={showPane}
+        items={[
+          { id: "chat", label: "💬 Chat" },
+          { id: "preview", label: "⚡ Prévia", badge: unseenVersion && pane !== "preview" },
+        ]}
+      />
       {chat}
-      <Preview convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} />
+      <Preview active={active} convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} />
     </div>
   );
 }

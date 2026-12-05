@@ -1,11 +1,15 @@
 import type { ConvSummary, ExpertSummary, Me } from "../api";
 import { fmt } from "../api";
+import { isPlainClick, routePath } from "../ui/router";
 
 interface Props {
   me: Me;
   convs: ConvSummary[];
   activeId: string | null;
   onSelect: (id: string) => void;
+  onPrefetch: (id: string) => void;
+  onAdminHover: () => void;
+  adminActive?: boolean;
   onNew: (kind: "chat" | "build") => void;
   onDelete: (id: string) => void;
   onPlans: () => void;
@@ -19,16 +23,30 @@ interface Props {
   onPassword: () => void;
 }
 
-export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
+export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHover, adminActive, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
   const chats = convs.filter((c) => c.kind === "chat");
   const apps = convs.filter((c) => c.kind === "build");
   const b = me.balance;
 
   const Item = ({ c }: { c: ConvSummary }) => (
-    <div className={`conv ${c.id === activeId ? "active" : ""}`} onClick={() => onSelect(c.id)} title={c.title}>
-      {c.expert_emoji && <span className="conv-emoji" title={c.expert_name ?? ""}>{c.expert_emoji}</span>}
-      <span className="conv-title">{c.title}</span>
-      {c.kind === "build" && c.artifact_version > 0 && <span className="tag">v{c.artifact_version}</span>}
+    <div className={`conv ${c.id === activeId ? "active" : ""}`} title={c.title}>
+      {/* link de verdade: clique normal troca na hora; Ctrl/Cmd abre em outra aba */}
+      <a
+        className="conv-main d-link"
+        href={routePath.conv(c.id)}
+        aria-current={c.id === activeId ? "page" : undefined}
+        onPointerEnter={() => onPrefetch(c.id)}
+        onFocus={() => onPrefetch(c.id)}
+        onClick={(e) => {
+          if (!isPlainClick(e)) return;
+          e.preventDefault();
+          onSelect(c.id);
+        }}
+      >
+        {c.expert_emoji && <span className="conv-emoji" title={c.expert_name ?? ""}>{c.expert_emoji}</span>}
+        <span className="conv-title">{c.title}</span>
+        {c.kind === "build" && c.artifact_version > 0 && <span className="tag">v{c.artifact_version}</span>}
+      </a>
       <button
         className="conv-del"
         aria-label="Apagar"
@@ -80,7 +98,21 @@ export function Sidebar({ me, convs, activeId, onSelect, onNew, onDelete, onPlan
 
       <div className="side-links">
         <button className="admin-link" onClick={onTeam}>👥 Equipe</button>
-        {me.isAdmin && <button className="admin-link" onClick={onAdmin}>📊 Painel</button>}
+        {me.isAdmin && (
+          <a
+            className="admin-link d-link"
+            href={routePath.admin()}
+            aria-current={adminActive ? "page" : undefined}
+            onPointerEnter={onAdminHover}
+            onClick={(e) => {
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
+              onAdmin();
+            }}
+          >
+            📊 Painel
+          </a>
+        )}
       </div>
       <div className="credit-card">
         <div className="credit-head">
