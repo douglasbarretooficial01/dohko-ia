@@ -15,6 +15,8 @@ export interface StatusInput {
   nodeEnv: string;
   appUrl: string;
   providerName: string;
+  /** Alguma chave configurada gera imagens (só aparece para o admin). */
+  imagesAvailable?: boolean;
   stripeSecretKey: string;
   stripeWebhookSecret: string;
   resendApiKey: string;
@@ -30,16 +32,15 @@ export function buildConfigStatus(i: StatusInput): StatusItem[] {
   return [
     {
       key: "ai",
-      label: "IA de verdade (Claude ou OpenRouter)",
-      ok: i.providerName === "openrouter" || i.providerName === "anthropic",
+      label: "IA de verdade (Anthropic, OpenAI, Gemini ou OpenRouter)",
+      ok: i.providerName !== "mock",
       required: true,
       detail:
-        i.providerName === "openrouter"
-          ? "Respostas vêm dos modelos reais (Claude, GPT e Gemini, pelo OpenRouter)."
-          : i.providerName === "anthropic"
-            ? "Respostas vêm do Claude, direto da Anthropic."
-            : "Modo simulado: respostas e apps de exemplo, sem custo.",
-      howTo: "Crie uma chave em console.anthropic.com (Claude) ou openrouter.ai/keys e rode: sh scripts/configurar.sh",
+        i.providerName === "mock"
+          ? "Modo simulado: respostas e apps de exemplo, sem custo."
+          : `Respostas dos modelos reais, por: ${describeProviders(i.providerName)}.${i.imagesAvailable === false ? " Imagens desligadas: falta a chave da OpenAI, do Gemini ou do OpenRouter." : ""}`,
+      howTo:
+        "Crie as chaves em console.anthropic.com (Claude), platform.openai.com (GPT e imagens) e aistudio.google.com (Gemini e imagens), ou uma só em openrouter.ai/keys, e rode: sh scripts/configurar.sh",
     },
     {
       key: "stripe",
@@ -102,4 +103,17 @@ export function buildConfigStatus(i: StatusInput): StatusItem[] {
       howTo: "Confira no câmbio de hoje com: npm run check:pricing",
     },
   ];
+}
+
+const PROVIDER_LABELS: Record<string, string> = {
+  anthropic: "Anthropic direto (Claude)",
+  openai: "OpenAI direto (GPT)",
+  google: "Google direto (Gemini)",
+  openrouter: "OpenRouter",
+};
+
+/** "anthropic+openai+openrouter" → "Anthropic direto (Claude), OpenAI direto (GPT) e OpenRouter". */
+export function describeProviders(name: string) {
+  const parts = name.split("+").map((p) => PROVIDER_LABELS[p] ?? p);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}` : parts[0];
 }

@@ -165,7 +165,7 @@ describe.skipIf(!DB)("imagens no chat (/api)", () => {
     await pool.end();
   });
 
-  it("/api/models lista os modelos de imagem; sem OpenRouter fica indisponível", async () => {
+  it("/api/models lista os modelos de imagem; sem chave que gere imagens fica indisponível", async () => {
     const m = (await call("GET", "/api/models")).json();
     expect(m.images.available).toBe(true);
     expect(m.images.defaultModel).toBe("gpt-image");
@@ -248,12 +248,13 @@ describe.skipIf(!DB)("imagens no chat (/api)", () => {
     expect(Number(u.tool_cost_usd)).toBeCloseTo(0.03);
   });
 
-  it("com a chave da Anthropic direto: explica que precisa do OpenRouter e não cobra", async () => {
+  it("sem chave que gere imagens: avisa sem citar nenhum fornecedor e não cobra", async () => {
     const before = (await call("GET", "/api/me")).json().balance.total;
     const r = await call("POST", `/api/conversations/${chatId}/messages`, { content: "crie uma imagem de um bolo" }, appNoImg);
     const done = sse(r.payload).at(-1)!;
     expect(done.event).toBe("done");
-    expect(done.data.content).toMatch(/ainda não está disponível/);
+    expect(done.data.content).toMatch(/Dohko IA Online/);
+    expect(done.data.content).not.toMatch(/OpenRouter|OpenAI|Gemini|Google|Claude|Anthropic|GPT/i); // o cliente só vê a Dohko
     expect(done.data.content).not.toMatch(FORBIDDEN_BRANDS);
     expect(done.data.credits).toBe(0);
     expect((await call("GET", "/api/me")).json().balance.total).toBeCloseTo(before, 2);

@@ -2,9 +2,11 @@
  * Geração de imagens no chat: a pessoa pede "crie uma imagem de…" (ou liga o botão "Imagem")
  * e a Dohko devolve a imagem na conversa, cobrando créditos pelo custo real.
  *
- * Quem gera é o OpenRouter, com a MESMA chave do chat (OPENROUTER_API_KEY), pela API de imagens
- * (POST /api/v1/images). O custo exato vem em usage.cost. A chave da Anthropic direto não gera
- * imagens: sem OpenRouter, o chat explica isso e não cobra nada. Modo simulado: imagem de exemplo, sem custo.
+ * Quem gera: a chave direta do fornecedor do modelo (OPENAI_API_KEY para o GPT Image, GEMINI_API_KEY
+ * para o Nano Banana) e, como reserva ou para os outros modelos (FLUX, Seedream, Recraft), o OpenRouter
+ * (POST /api/v1/images, custo exato em usage.cost). Pela chave direta o custo é o estUSD do catálogo.
+ * O Claude não gera imagens: só com a chave da Anthropic, o chat explica isso e não cobra nada.
+ * Modo simulado: imagem de exemplo, sem custo.
  */
 import { deflateSync } from "node:zlib";
 import { brandModels, PUBLIC_IMAGE_MODEL_NAMES, type Branded } from "./branding.js";
@@ -15,8 +17,10 @@ export interface ImageModelInfo {
   label: string;
   vendor: string;
   description: string;
-  /** ID do modelo no OpenRouter. */
+  /** ID do modelo no OpenRouter. O prefixo diz se uma chave direta gera (openai, google); os outros só pelo OpenRouter. */
   providerModel: string;
+  /** Opcional: ID na API do próprio fornecedor, quando não segue a regra de directModelId. */
+  direct?: string;
   /** Custo estimado de uma imagem 1K em US$ (para estimar e reservar; o custo real vem do OpenRouter). */
   estUSD: number;
   /** Aceita imagens de referência (editar foto enviada ou a imagem anterior). */
@@ -169,11 +173,15 @@ export function imageReply(prompt: string, model: ImageModelInfo, aspect: Aspect
   return `${edited ? "Ajustei a imagem" : "Criei a imagem"} com o **${model.label}** (formato ${aspect}): _${p.replace(/[_*`]/g, "")}_\n\nPara mudar algo, é só pedir, por exemplo: "agora deixe o fundo branco".`;
 }
 
-/** Mensagem quando o provedor não gera imagens (chave da Anthropic direto). Não cobra nada. */
+/**
+ * Mensagem para o cliente quando nenhuma chave configurada gera imagens (ex.: só a da Anthropic). Não cobra nada.
+ * Regra do dono: o cliente só vê o nome "Dohko IA Online", nunca o de outra IA ou fornecedor. Quem
+ * administra vê o motivo no log ao subir ("imagens: indisponível") e em GET /api/admin/status.
+ */
 export const NO_IMAGE_PROVIDER_REPLY = [
-  "A geração de imagens ainda não está disponível nesta conta da Dohko IA Online.",
+  "A criação de imagens ainda não está ativada na **Dohko IA Online**.",
   "",
-  "Fale com o suporte da Dohko para ativar. Nenhum crédito foi cobrado.",
+  "Assim que for liberada, é só pedir de novo. Nenhum crédito foi cobrado.",
 ].join("\n");
 
 // ---------------------------------------------------------------------------
