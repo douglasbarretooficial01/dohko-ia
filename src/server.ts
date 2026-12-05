@@ -10,6 +10,7 @@ import { createPool } from "./db/pool.js";
 import { env, stripePrices } from "./env.js";
 import { startJobs } from "./jobs.js";
 import { ANTHROPIC_MODELS, ANTHROPIC_TIER_DEFAULT, DEFAULT_MODELS, ModelCatalog, TIER_DEFAULT } from "./llm/models.js";
+import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_MODELS, ImageCatalog } from "./llm/images.js";
 import { AnthropicProvider, MockProvider, OpenRouterProvider } from "./llm/provider.js";
 import { ResendMailer } from "./mail.js";
 import { ssoProvidersFromEnv } from "./routes/sso.js";
@@ -34,6 +35,12 @@ const catalog = new ModelCatalog(
   env.DOHKO_TIER_DEFAULT ? { ...baseTiers, ...JSON.parse(env.DOHKO_TIER_DEFAULT) } : baseTiers,
 );
 
+// Imagens no chat: mesma chave do OpenRouter (a Anthropic direto não gera imagens)
+const imageCatalog = new ImageCatalog(
+  env.DOHKO_IMAGE_MODELS ? JSON.parse(env.DOHKO_IMAGE_MODELS) : DEFAULT_IMAGE_MODELS,
+  env.DOHKO_IMAGE_DEFAULT || DEFAULT_IMAGE_MODEL,
+);
+
 const engine = new CreditEngine(new PostgresRepo(pool));
 const app = buildApp({
   pool,
@@ -45,6 +52,7 @@ const app = buildApp({
   appUrl: env.APP_URL,
   logger: true,
   catalog,
+  imageCatalog,
   provider,
   sessionSecret: env.SESSION_SECRET,
   secureCookies: env.APP_URL.startsWith("https://"),

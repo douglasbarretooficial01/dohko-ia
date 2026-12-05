@@ -1,3 +1,4 @@
+import { IMAGE_GEN, mockImagePng, type AspectRatio } from "./images.js";
 import { ANTHROPIC_WEB_SEARCH_USD, mergeSources, OPENROUTER_WEB_ENGINES, WEB_SEARCH, type OpenRouterWebEngine, type WebSource } from "./websearch.js";
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -42,11 +43,54 @@ export interface StreamOptions {
   webSearch?: boolean;
 }
 
+export interface ImageOptions {
+  model: string; // ID do modelo de imagem no provedor
+  prompt: string;
+  aspectRatio: AspectRatio;
+  /** Imagens de referência (data URLs) para editar: foto enviada ou a imagem anterior. */
+  references?: string[];
+  signal?: AbortSignal;
+  privacy?: boolean;
+}
+
+export interface GeneratedImage {
+  data: Buffer;
+  mime: string;
+}
+
+export interface ImageResult {
+  images: GeneratedImage[];
+  /** Custo real em US$ informado pelo provedor. */
+  costUSD?: number;
+}
+
 export interface LLMProvider {
   name: string;
   /** Custo estimado de uma busca na web, em US$ (para estimar e reservar créditos). Sem valor = 0. */
   webSearchUSD?: number;
   stream(opts: StreamOptions, onDelta: (text: string) => void): Promise<StreamResult>;
+  /** Gera imagens. Ausente = este provedor não gera imagens (Anthropic direto). */
+  generateImage?(opts: ImageOptions): Promise<ImageResult>;
+}
+
+/** Lê uma imagem em base64 devolvida pelo provedor, recusando formatos fora da lista (ex.: SVG). */
+export function decodeImage(b64: unknown, mime: unknown): GeneratedImage | null {
+  if (typeof b64 !== "string" || !b64) return null;
+  let type = typeof mime === "string" ? mime.toLowerCase() : "";
+  const m = b64.match(/^data:([^;]+);base64,(.*)$/s);
+  const data = Buffer.from(m ? m[2] : b64, "base64");
+  if (m) type = m[1].toLowerCase();
+  if (!type) type = sniffImage(data);
+  if (!IMAGE_GEN.allowedMime.includes(type) || !data.length || data.length > IMAGE_GEN.maxBytes) return null;
+  return { data, mime: type };
+}
+
+/** Descobre o formato pelos primeiros bytes (quando o provedor não informa). */
+export function sniffImage(b: Buffer) {
+  if (b[0] === 0x89 && b[1] === 0x50) return "image/png";
+  if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
+  if (b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  return "";
 }
 
 export class ProviderError extends Error {
@@ -73,6 +117,10 @@ export class OpenRouterProvider implements LLMProvider {
     private webEngine: OpenRouterWebEngine = "exa",
   ) {
     this.webSearchUSD = OPENROUTER_WEB_ENGINES[webEngine];
+  }
+
+  generateImage(opts: ImageOptions) {
+    return openRouterImage(this.apiKey, this.appUrl, this.baseUrl, opts);
   }
 
   async stream(opts: StreamOptions, onDelta: (t: string) => void): Promise<StreamResult> {
@@ -152,6 +200,42 @@ export class OpenRouterProvider implements LLMProvider {
     }
     return result;
   }
+}
+
+
+/** Geração de imagens pela API de imagens do OpenRouter, com a mesma chave do chat. */
+export async function openRouterImage(apiKey: string, appUrl: string, baseUrl: string, opts: ImageOptions): Promise<ImageResult> {
+  const res = await fetch(`${baseUrl}/images`, {
+    method: "POST",
+    signal: opts.signal,
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": appUrl,
+      "X-Title": "Dohko IA",
+    },
+    body: JSON.stringify({
+      model: opts.model,
+      prompt: opts.prompt,
+      n: 1,
+      resolution: IMAGE_GEN.resolution,
+      aspect_ratio: opts.aspectRatio,
+      // base64: a URL do OpenRouter expira em 24 h, e a imagem precisa ficar na conversa
+      response_format: "b64_json",
+      ...(opts.references?.length ? { input_references: opts.references.map((url) => ({ type: "image_url", image_url: { url } })) } : {}),
+      ...(opts.privacy ? { provider: { data_collection: "deny", zdr: true } } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new ProviderError(`OpenRouter imagens ${res.status}: ${body.slice(0, 300)}`, res.status);
+  }
+  const json: any = await res.json();
+  if (json.error) throw new ProviderError(`OpenRouter imagens: ${json.error.message ?? "erro"}`);
+  const images = (Array.isArray(json.data) ? json.data : [])
+    .map((d: any) => decodeImage(d?.b64_json, d?.media_type))
+    .filter((x: GeneratedImage | null): x is GeneratedImage => !!x);
+  return { images, costUSD: typeof json.usage?.cost === "number" ? json.usage.cost : undefined };
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +364,12 @@ export class MockProvider implements LLMProvider {
   webSearchUSD = 0;
 
   constructor(private delayMs = 15) {}
+
+  async generateImage(opts: ImageOptions): Promise<ImageResult> {
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs * 10));
+    if (opts.signal?.aborted) throw new ProviderError("cancelado");
+    return { images: [{ data: mockImagePng(opts.aspectRatio), mime: "image/png" }], costUSD: 0 };
+  }
 
   async stream(opts: StreamOptions, onDelta: (t: string) => void): Promise<StreamResult> {
     const lastMsg = opts.messages.filter((m) => m.role === "user").at(-1);

@@ -6,6 +6,7 @@
  */
 import "dotenv/config";
 import { DEFAULT_MODELS, type ModelInfo } from "../src/llm/models.js";
+import { DEFAULT_IMAGE_MODELS, type ImageModelInfo } from "../src/llm/images.js";
 
 const models: ModelInfo[] = process.env.DOHKO_MODELS ? JSON.parse(process.env.DOHKO_MODELS) : DEFAULT_MODELS;
 const res = await fetch("https://openrouter.ai/api/v1/models");
@@ -41,5 +42,21 @@ for (const vendor of ["anthropic/", "openai/", "google/"]) {
     .slice(0, 3)
     .map((m) => m.id);
   console.log(`  mais novos de ${vendor.slice(0, -1)}: ${newest.join(", ")}`);
+}
+// modelos de imagem do chat (API de imagens do OpenRouter)
+const imageModels: ImageModelInfo[] = process.env.DOHKO_IMAGE_MODELS ? JSON.parse(process.env.DOHKO_IMAGE_MODELS) : DEFAULT_IMAGE_MODELS;
+const imgRes = await fetch("https://openrouter.ai/api/v1/images/models");
+if (!imgRes.ok) {
+  console.log(`! não consegui ler a lista de modelos de imagem (HTTP ${imgRes.status})`);
+} else {
+  const imgJson = await imgRes.json();
+  const imgList = (Array.isArray(imgJson) ? imgJson : (imgJson.data ?? [])) as any[];
+  const imgIds = new Set(imgList.map((m) => m.id ?? m.slug));
+  for (const m of imageModels) {
+    if (!imgIds.has(m.providerModel)) {
+      missing++;
+      console.log(`✗ imagem ${m.id} → ${m.providerModel}: NÃO EXISTE MAIS no OpenRouter`);
+    } else console.log(`✓ imagem ${m.id} → ${m.providerModel} (estimativa US$ ${m.estUSD} por imagem)`);
+  }
 }
 process.exit(missing ? 1 : 0);

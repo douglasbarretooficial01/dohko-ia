@@ -33,6 +33,10 @@ const schema = z.object({
   ADMIN_EMAILS: z.string().default(""),
   /** Opcional: catálogo de modelos em JSON (sobrescreve o padrão de src/llm/models.ts). */
   DOHKO_MODELS: z.string().default(""),
+  /** Opcional: modelos de geração de imagem em JSON (sobrescreve o padrão de src/llm/images.ts). */
+  DOHKO_IMAGE_MODELS: z.string().default(""),
+  /** Opcional: ID interno do modelo de imagem usado no automático (padrão: gpt-image). */
+  DOHKO_IMAGE_DEFAULT: z.string().default(""),
   /** Opcional: {"fast":"...","balanced":"...","deep":"...","build":"..."} */
   DOHKO_TIER_DEFAULT: z.string().default(""),
   JOBS_ENABLED: z

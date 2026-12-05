@@ -45,6 +45,11 @@ src/
                        websearch.ts: busca na web no chat (quando pesquisar, instrução com a data, fontes). Usa a própria chave de IA:
                        plugin "web" do OpenRouter (motor em WEB_SEARCH_ENGINE, custo já vem em usage.cost) ou ferramenta web_search
                        do Claude direto (US$ 0,01 por busca, entra como toolCostsUSD). Construtor de apps nunca pesquisa.
+                       images.ts: geração de imagens no chat ("crie uma imagem de…", botão "Imagem", ajuste "agora deixe o fundo…"
+                       usa a imagem anterior como referência). Só com OpenRouter (POST /api/v1/images, mesma chave, base64, custo
+                       em usage.cost); Anthropic direto não gera (o chat explica e não cobra). Catálogo em DEFAULT_IMAGE_MODELS ou
+                       DOHKO_IMAGE_MODELS. A imagem vira attachment (kind "image") da resposta; action_usage com task_type
+                       "image:<modelo>" e tool_cost_usd = custo real. Nunca aceitar SVG de volta (decodeImage só png/jpeg/webp).
   billing/stripe.ts    checkout, recarga, webhooks
   uploads.ts           extração de PDF/DOCX/XLSX/CSV/texto e imagens
   config-status.ts     checklist "pronto para vender" (GET /api/admin/status, nunca devolve valores de chaves)
@@ -93,4 +98,4 @@ Histórico completo e próximos passos combinados: `docs/HANDOFF.md`.
 1. **Chave de IA** (`ANTHROPIC_API_KEY` ou `OPENROUTER_API_KEY`): sem ela o app fica em modo simulado. No Mac ainda está vazia.
 2. **Publicar online** em shioncorp.com.br numa VPS existente (subdomínio e VPS a confirmar). A VPS `dohko` roda VoIP: conferir portas 80/443 antes; nunca mexer no firewall dela.
 3. Stripe (chaves e webhook), Resend, login corporativo: pelo `scripts/configurar.sh`.
-4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → ~~correção automática grátis de erros da prévia~~ (feito) → ~~busca na web no chat~~ (feita) → WhatsApp como canal, OCR.
+4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → ~~correção automática grátis de erros da prévia~~ (feito) → ~~busca na web no chat~~ (feita) → ~~geração de imagens no chat~~ (feita) → WhatsApp como canal, OCR.

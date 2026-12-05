@@ -24,6 +24,18 @@ import type { StatusItem } from "../config-status.js";
 import { routeTier } from "../llm/router.js";
 import { shouldSearch, WEB_SEARCH, webSearchNote, type WebSearchMode } from "../llm/websearch.js";
 import type { StreamResult } from "../llm/provider.js";
+import {
+  ASPECT_RATIOS,
+  IMAGE_GEN,
+  ImageCatalog,
+  imageReply,
+  looksLikeImageEdit,
+  NO_IMAGE_PROVIDER_REPLY,
+  shouldGenerateImage,
+  type AspectRatio,
+  type ImageMode,
+  type ImageModelInfo,
+} from "../llm/images.js";
 import { appTemplateList, findAppTemplate, templateIntro } from "../app-templates/index.js";
 
 declare module "fastify" {
@@ -46,6 +58,8 @@ export interface UserRoutesDeps {
   appUrl?: string;
   ssoProviders?: SsoProviderConfig[];
   configStatus?: () => StatusItem[];
+  /** Modelos de geração de imagem (padrão: DEFAULT_IMAGE_MODELS). */
+  imageCatalog?: ImageCatalog;
 }
 
 /** Créditos que a pessoa usou no mês corrente (horário de Brasília). */
@@ -81,11 +95,23 @@ export const AUTOFIX_DAILY_LIMIT = 30;
 
 /** Busca na web no chat: "auto" (a Dohko decide pela pergunta), "on" ou "off". */
 const WEB_SEARCH_MODE = z.enum(["auto", "on", "off"]).default("auto");
+/** Geração de imagem no chat: "auto" (a Dohko percebe o pedido), "on" (a mensagem vira imagem) ou "off". */
+const IMAGE_FIELDS = {
+  image: z.enum(["auto", "on", "off"]).default("auto"),
+  imageModel: z.string().max(80).default("auto"),
+  aspectRatio: z.enum(ASPECT_RATIOS).default("1:1"),
+};
+interface ImageChoice {
+  mode: ImageMode;
+  model: string;
+  aspect: AspectRatio;
+}
 
 const err = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 
 export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   const { pool, engine, catalog } = d;
+  const imageCatalog = d.imageCatalog ?? new ImageCatalog();
   const requireBusiness = async (wid: string) => {
     const r = await pool.query("select plan_id from workspaces where id = $1", [wid]);
     if (!isBusinessPlan(r.rows[0]?.plan_id)) throw err(403, "RECURSO_DO_BUSINESS");
@@ -320,6 +346,14 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.get("/api/models", async () => ({
     auto: { id: "auto", label: "Dohko One", description: "Escolhe automaticamente o melhor modelo para cada pedido" },
     models: catalog.list(),
+    images: {
+      // false com a chave da Anthropic direto: o chat explica que precisa do OpenRouter
+      available: !!d.provider.generateImage,
+      simulated: d.provider.name === "mock",
+      defaultModel: imageCatalog.default.id,
+      models: imageCatalog.list(),
+      aspectRatios: ASPECT_RATIOS,
+    },
   }));
 
   app.get("/api/plans", async () => Object.values(PLANS).filter((p) => p.priceBRL > 0));
@@ -451,21 +485,62 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
   // ---------- Montagem do pedido ao modelo ----------
 
-  const buildTurn = async (conv: any, content: string, modelChoice: string, attachments: AttachmentRow[] = [], webMode: WebSearchMode = "auto") => {
+  const buildTurn = async (
+    conv: any,
+    content: string,
+    modelChoice: string,
+    attachments: AttachmentRow[] = [],
+    webMode: WebSearchMode = "auto",
+    img: ImageChoice = { mode: "auto", model: "auto", aspect: "1:1" },
+  ) => {
     const kind: Kind = conv.kind;
-    const web = shouldSearch(webMode, kind, content);
     const hist = await pool.query(
       `select id, role, content from (select id, role, content, created_at from messages where conversation_id = $1 order by created_at desc limit $2) t order by created_at`,
       [conv.id, HISTORY_LIMIT],
     );
     // anexos de mensagens anteriores entram como texto (imagens viram uma nota)
     const histAtt = hist.rowCount
-      ? (await pool.query("select message_id, name, kind, text_content, truncated from attachments where message_id = any($1)", [hist.rows.map((r) => r.id)])).rows
+      ? (await pool.query("select id, message_id, name, kind, text_content, truncated from attachments where message_id = any($1)", [hist.rows.map((r) => r.id)])).rows
       : [];
+
+    // ---- geração de imagem: a mensagem vira uma imagem em vez de uma resposta em texto ----
+    const lastAsst = [...hist.rows].reverse().find((r) => r.role === "assistant");
+    const prevImage = lastAsst ? histAtt.find((a) => a.message_id === lastAsst.id && a.kind === "image") : undefined;
+    if (shouldGenerateImage(img.mode, kind, content, !!prevImage)) {
+      let model: ImageModelInfo;
+      if (img.model === "auto") model = imageCatalog.default;
+      else {
+        const m = imageCatalog.get(img.model);
+        if (!m) throw err(400, "MODELO_DE_IMAGEM_DESCONHECIDO");
+        model = m;
+      }
+      // referências: fotos anexadas agora; sem anexo, a imagem anterior quando o pedido é um ajuste ("agora deixe o fundo azul")
+      const refRows: { mime: string; data: Buffer }[] = attachments.filter((a) => a.kind === "image" && a.data) as { mime: string; data: Buffer }[];
+      if (!refRows.length && prevImage && looksLikeImageEdit(content)) {
+        const r = await pool.query("select mime, data from attachments where id = $1", [prevImage.id]);
+        if (r.rows[0]?.data) refRows.push(r.rows[0]);
+      }
+      const references = model.edits ? refRows.slice(0, IMAGE_GEN.maxReferences).map((a) => `data:${a.mime};base64,${a.data.toString("base64")}`) : [];
+      const available = !!d.provider.generateImage;
+      const expected = available ? creditsFor({ mode: "chat", calls: [], toolCostsUSD: model.estUSD }) : 0;
+      return {
+        kind,
+        modelId: catalog.tierDefault.fast,
+        reason: "geração de imagem",
+        messages: [] as ChatMsg[],
+        inputTokens: 0,
+        expected,
+        reserve: available ? ceil2(Math.max(expected * 1.5, 0.05)) : 0,
+        web: false,
+        image: { model, aspect: img.aspect, references, edited: references.length > 0, available },
+      };
+    }
+
+    const web = shouldSearch(webMode, kind, content);
     const history: ChatMsg[] = hist.rows.map((r) => {
       const extra = histAtt
         .filter((a) => a.message_id === r.id)
-        .map((a) => (a.kind === "text" ? attachmentBlock(a) : `\n\n[imagem enviada antes: ${a.name}]`))
+        .map((a) => (a.kind === "text" ? attachmentBlock(a) : r.role === "assistant" ? `\n\n[imagem gerada: ${a.name}]` : `\n\n[imagem enviada antes: ${a.name}]`))
         .join("");
       return { role: r.role, content: r.content + extra };
     });
@@ -511,7 +586,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       toolCostsUSD: web ? (d.provider.webSearchUSD ?? 0) : 0,
     });
     const reserve = ceil2(Math.max(expected * 1.5, kind === "build" ? 0.5 : 0.05));
-    return { kind, modelId, reason, messages, inputTokens, expected, reserve, web };
+    return { kind, modelId, reason, messages, inputTokens, expected, reserve, web, image: null };
   };
 
   const loadPending = async (req: FastifyRequest, ids: string[]) => {
@@ -533,13 +608,150 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         model: z.string().default("auto"),
         attachmentIds: z.array(z.string()).max(5).default([]),
         webSearch: WEB_SEARCH_MODE,
+        ...IMAGE_FIELDS,
       })
       .parse(req.body);
     const conv = await loadConv(req, b.conversationId);
-    const t = await buildTurn(conv, b.content || " ", b.model, await loadPending(req, b.attachmentIds), b.webSearch);
+    const t = await buildTurn(conv, b.content || " ", b.model, await loadPending(req, b.attachmentIds), b.webSearch, {
+      mode: b.image,
+      model: b.imageModel,
+      aspect: b.aspectRatio,
+    });
+    if (t.image) {
+      const im = t.image;
+      return {
+        model: { id: im.model.id, label: im.model.label },
+        reason: t.reason,
+        expected: t.expected,
+        webSearch: false,
+        image: { aspectRatio: im.aspect, edit: im.edited, available: im.available },
+      };
+    }
     const m = catalog.get(t.modelId)!;
-    return { model: { id: m.id, label: m.label }, reason: t.reason, expected: t.expected, webSearch: t.web };
+    return { model: { id: m.id, label: m.label }, reason: t.reason, expected: t.expected, webSearch: t.web, image: null };
   });
+
+  // ---------- Geração de imagem (dentro do mesmo SSE do chat) ----------
+  // Mesmo fluxo de créditos: reserva → gera → settle pelo custo real (usage.cost do OpenRouter) | release se não veio imagem.
+  // A imagem fica em attachments (kind "image") ligada à resposta da Dohko; aparece no painel de margem como "image:<modelo>".
+  const runImage = async (o: {
+    req: FastifyRequest;
+    res: import("node:http").ServerResponse;
+    send: (event: string, data: unknown) => void;
+    abort: AbortController;
+    wid: string;
+    convId: string;
+    prompt: string;
+    actionId: string;
+    business: boolean;
+    expected: number;
+    model: ImageModelInfo;
+    aspect: AspectRatio;
+    references: string[];
+    edited: boolean;
+    available: boolean;
+  }) => {
+    const { req, res, send, wid, actionId, model } = o;
+    const uid = req.session!.uid;
+    send("meta", {
+      model: { id: model.id, label: model.label, vendor: model.vendor },
+      reason: "geração de imagem",
+      expected: o.expected,
+      privacy: o.business,
+      webSearch: false,
+      image: { aspectRatio: o.aspect, edit: o.edited },
+    });
+    const saveReply = async (content: string, credits: number | null) => {
+      const msgId = `msg_${randomUUID()}`;
+      await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,$5)", [msgId, o.convId, content, model.id, credits]);
+      await pool.query("update conversations set updated_at = now() where id = $1", [o.convId]);
+      return msgId;
+    };
+
+    try {
+      // Anthropic direto: não gera imagens. Explica, não cobra.
+      if (!d.provider.generateImage || !o.available) {
+        const msgId = await saveReply(NO_IMAGE_PROVIDER_REPLY, 0);
+        send("done", { messageId: msgId, content: NO_IMAGE_PROVIDER_REPLY, credits: 0, sources: null, attachments: [], artifactVersion: null, artifactHtml: null, balance: await engine.balance(wid) });
+        return res.end();
+      }
+
+      let result: Awaited<ReturnType<NonNullable<LLMProvider["generateImage"]>>> | null = null;
+      let failure: unknown = null;
+      try {
+        result = await d.provider.generateImage({
+          model: model.providerModel,
+          prompt: o.prompt,
+          aspectRatio: o.aspect,
+          references: o.references,
+          signal: o.abort.signal,
+          privacy: o.business,
+        });
+      } catch (e) {
+        failure = e;
+      }
+
+      const imgs = result?.images ?? [];
+      if (!imgs.length) {
+        await engine.release(wid, actionId);
+        // o provedor cobrou mas a imagem veio num formato recusado: o custo fica no painel de margem (sem cobrar o cliente)
+        if (result?.costUSD) {
+          await pool.query(
+            `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+             values ($1,$2,'chat',$3,0,0,$4,$5,0,0,$6) on conflict do nothing`,
+            [actionId, wid, `image:${model.id}`, result.costUSD, realCostBRL({ mode: "chat", calls: [], toolCostsUSD: result.costUSD }), uid],
+          );
+        }
+        if (failure) req.log.error(failure, "falha na geração de imagem");
+        send("error", {
+          error: o.abort.signal.aborted ? "CANCELADO" : "FALHA_NA_IMAGEM",
+          message: "A imagem não pôde ser gerada (o modelo pode ter recusado o pedido). Nenhum crédito foi cobrado.",
+        });
+        return res.end();
+      }
+
+      const costUSD = result!.costUSD ?? model.estUSD;
+      const usageEvent = { mode: "chat" as const, calls: [], toolCostsUSD: costUSD };
+      const settle = await engine.settle(wid, actionId, usageEvent);
+      const simulated = d.provider.name === "mock";
+      const content =
+        (simulated
+          ? "**Modo simulado:** esta é uma imagem de exemplo. Com a chave do OpenRouter configurada, a Dohko gera a imagem de verdade.\n\n"
+          : "") + imageReply(o.prompt, model, o.aspect, o.edited);
+      const msgId = await saveReply(content, settle.charged);
+      const saved: { id: string; name: string; kind: "image" }[] = [];
+      for (const [i, im] of imgs.entries()) {
+        const attId = `att_${randomUUID()}`;
+        const ext = im.mime === "image/jpeg" ? "jpg" : im.mime.split("/")[1];
+        const name = `dohko-imagem${imgs.length > 1 ? `-${i + 1}` : ""}.${ext}`;
+        await pool.query(
+          `insert into attachments (id, workspace_id, user_id, message_id, name, mime, kind, size_bytes, data)
+           values ($1,$2,$3,$4,$5,$6,'image',$7,$8)`,
+          [attId, wid, uid, msgId, name, im.mime, im.data.length, im.data],
+        );
+        saved.push({ id: attId, name, kind: "image" });
+      }
+      await pool.query(
+        `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+         values ($1,$2,'chat',$3,0,0,$4,$5,$6,$7,$8) on conflict do nothing`,
+        [actionId, wid, `image:${model.id}`, costUSD, realCostBRL(usageEvent), settle.charged, settle.writeoff, uid],
+      );
+      send("done", {
+        messageId: msgId,
+        content,
+        credits: settle.charged,
+        sources: null,
+        attachments: saved,
+        artifactVersion: null,
+        artifactHtml: null,
+        balance: await engine.balance(wid),
+      });
+    } catch (e) {
+      req.log.error(e, "falha ao fechar a cobrança da imagem");
+      send("error", { error: "ERRO_INTERNO" });
+    }
+    res.end();
+  };
 
   // ---------- Enviar mensagem (resposta em streaming via SSE) ----------
 
@@ -551,12 +763,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         model: z.string().default("auto"),
         attachmentIds: z.array(z.string()).max(5).default([]),
         webSearch: WEB_SEARCH_MODE,
+        ...IMAGE_FIELDS,
       })
       .parse(req.body);
     const { wid } = req.session!;
     const conv = await loadConv(req, id);
     const attachments = await loadPending(req, b.attachmentIds);
-    const turn = await buildTurn(conv, b.content, b.model, attachments, b.webSearch);
+    const turn = await buildTurn(conv, b.content, b.model, attachments, b.webSearch, { mode: b.image, model: b.imageModel, aspect: b.aspectRatio });
     const model = catalog.get(turn.modelId)!;
     const actionId = `act_${randomUUID()}`;
     const ws = await pool.query(
@@ -574,17 +787,19 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       }
     }
 
-    // 1. reserva antes de chamar o modelo (402 se faltar saldo)
+    // 1. reserva antes de chamar o modelo (402 se faltar saldo). Sem provedor de imagem não há o que reservar.
     await engine.grantDaily(wid);
-    try {
-      await engine.reserve(wid, actionId, turn.kind, turn.reserve);
-    } catch (e) {
-      if (!(e instanceof InsufficientCreditsError)) throw e;
-      // sem saldo para a folga, mas com saldo para o custo esperado: reserva o que há
-      if (e.available >= turn.expected) {
-        await engine.reserve(wid, actionId, turn.kind, e.available);
-      } else {
-        return reply.code(402).send({ error: "SALDO_INSUFICIENTE", needed: turn.expected, available: e.available });
+    if (turn.reserve > 0) {
+      try {
+        await engine.reserve(wid, actionId, turn.kind, turn.reserve);
+      } catch (e) {
+        if (!(e instanceof InsufficientCreditsError)) throw e;
+        // sem saldo para a folga, mas com saldo para o custo esperado: reserva o que há
+        if (e.available >= turn.expected) {
+          await engine.reserve(wid, actionId, turn.kind, e.available);
+        } else {
+          return reply.code(402).send({ error: "SALDO_INSUFICIENTE", needed: turn.expected, available: e.available });
+        }
       }
     }
 
@@ -612,6 +827,11 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     res.on("close", () => {
       if (!res.writableEnded) abort.abort();
     });
+
+    if (turn.image) {
+      await runImage({ req, res, send, abort, wid, convId: id, prompt: b.content, actionId, business, expected: turn.expected, ...turn.image });
+      return;
+    }
 
     send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: turn.reason, expected: turn.expected, privacy: business, webSearch: turn.web });
 
@@ -874,7 +1094,12 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const r = await pool.query("select mime, kind, data, name from attachments where id = $1 and workspace_id = $2", [id, req.session!.wid]);
     if (!r.rowCount || r.rows[0].kind !== "image") throw err(404, "ANEXO_NAO_ENCONTRADO");
-    return reply.header("content-type", r.rows[0].mime).header("cache-control", "private, max-age=86400").send(r.rows[0].data);
+    return reply
+      .header("content-type", r.rows[0].mime)
+      .header("cache-control", "private, max-age=86400")
+      .header("x-content-type-options", "nosniff")
+      .header("content-security-policy", "default-src 'none'; sandbox")
+      .send(r.rows[0].data);
   });
 
   // ---------- Publicação de apps ----------

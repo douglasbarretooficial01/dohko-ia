@@ -15,6 +15,7 @@ import fastifyStatic from "@fastify/static";
 import { existsSync } from "node:fs";
 import type { ModelCatalog } from "./llm/models.js";
 import type { LLMProvider } from "./llm/provider.js";
+import type { ImageCatalog } from "./llm/images.js";
 import { userRoutes } from "./routes/user.js";
 import { integrationRoutes } from "./routes/integrations.js";
 import { appDataPublicRoutes } from "./routes/appdata.js";
@@ -48,6 +49,8 @@ export interface AppDeps {
   mailer?: Mailer;
   ssoProviders?: SsoProviderConfig[];
   configStatus?: () => StatusItem[];
+  /** Modelos de geração de imagem no chat (padrão: DEFAULT_IMAGE_MODELS). */
+  imageCatalog?: ImageCatalog;
 }
 
 /** Rotas internas (agentes/serviços da Dohko) — exigem x-api-key. */
@@ -230,6 +233,7 @@ export function buildApp(d: AppDeps) {
       appUrl: d.appUrl,
       ssoProviders: d.ssoProviders,
       configStatus: d.configStatus,
+      imageCatalog: d.imageCatalog,
     });
   });
 

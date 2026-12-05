@@ -97,7 +97,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
                 {s.byModel.map((m) => (
                   <tr key={m.mode + m.model}>
                     <td><strong>{m.model}</strong></td>
-                    <td>{m.mode === "build" ? "Construtor" : "Chat"}</td>
+                    <td>{({ build: "Construtor", image: "Imagem", autofix: "Correção grátis" } as Record<string, string>)[m.mode] ?? "Chat"}</td>
                     <td>{num(m.actions)}</td>
                     <td>{num(m.input_tokens)} / {num(m.output_tokens)}</td>
                     <td>{fmt(m.credits)}</td>

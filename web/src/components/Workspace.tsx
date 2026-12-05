@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { api, ApiError, fmt, sendAutofix, sendMessage, type AppTemplate, type PreviewError, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
 import { WebSearchToggle, MessageSources, useWebSearchMode } from "./WebSearch";
+import { GeneratedImages, ImageOptions, ImageToggle, imageChoiceFor, useImagePrefs } from "./ImageGen";
 import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
@@ -37,6 +38,8 @@ interface LiveMessage extends Message {
   reason?: string;
   privacy?: boolean;
   webSearch?: boolean;
+  /** a resposta é uma imagem sendo gerada */
+  image?: boolean;
 }
 
 const CHAT_SUGGESTIONS = [
@@ -44,6 +47,7 @@ const CHAT_SUGGESTIONS = [
   "Escreva uma mensagem de cobrança educada para enviar no WhatsApp",
   "Explique a diferença entre MEI, Simples Nacional e Lucro Presumido",
   "Crie um roteiro de vendas para uma ligação de prospecção B2B",
+  "Crie uma imagem de um hambúrguer artesanal para o Instagram da minha lanchonete",
 ];
 const BUILD_SUGGESTIONS = [
   "Um controle de fluxo de caixa com entradas, saídas e gráfico do mês",
@@ -62,7 +66,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   const [busy, setBusy] = useState(false);
   const [webMode, setWebMode] = useWebSearchMode();
   const isBuildConv = conv?.kind === "build"; // construtor de apps não pesquisa na web
-  const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string; webSearch: boolean } | null>(null);
+  const [imagePrefs, setImagePrefs] = useImagePrefs();
+  // construtor de apps não gera imagens; servidor sem catálogo de imagens também não
+  const imageChoice = imageChoiceFor(isBuildConv ? { ...imagePrefs, image: "off" } : imagePrefs, models.images);
+  const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string; webSearch: boolean; image: boolean } | null>(null);
   const [notice, setNotice] = useState<{ kind: "credits" | "error"; text: string } | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -146,12 +153,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     if (!conv) return;
     const t = setTimeout(() => {
       api
-        .estimate(convId, input, model, readyKey ? readyKey.split(",") : [], isBuildConv ? "off" : webMode)
-        .then((e) => setEstimate({ label: e.model.label, expected: e.expected, reason: e.reason, webSearch: e.webSearch }))
+        .estimate(convId, input, model, readyKey ? readyKey.split(",") : [], isBuildConv ? "off" : webMode, imageChoice)
+        .then((e) => setEstimate({ label: e.model.label, expected: e.expected, reason: e.reason, webSearch: e.webSearch, image: !!e.image }))
         .catch(() => setEstimate(null));
     }, 350);
     return () => clearTimeout(t);
-  }, [input, model, conv, convId, readyKey, webMode, isBuildConv]);
+  }, [input, model, conv, convId, readyKey, webMode, isBuildConv, imageChoice.image, imageChoice.imageModel, imageChoice.aspectRatio]);
 
   const addFiles = async (list: FileList | File[]) => {
     const arr = Array.from(list).slice(0, Math.max(0, 5 - files.length));
@@ -211,10 +218,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         content,
         model,
         {
-          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy, webSearch: d.webSearch })),
+          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy, webSearch: d.webSearch, image: !!d.image })),
           onDelta: (t) => patch((m) => ({ ...m, content: m.content + t })),
           onDone: (d) => {
-            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, sources: d.sources, streaming: false }));
+            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, sources: d.sources, attachments: d.attachments, streaming: false }));
             onBalance(d.balance);
             if (d.artifactHtml) {
               setHtml(d.artifactHtml);
@@ -232,6 +239,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         ac.signal,
         sentFiles.map((f) => f.id),
         isBuildConv ? "off" : webMode,
+        imageChoice,
       );
     } catch (e) {
       setMessages((ms) => ms.filter((m) => m.id !== tempAsst.id || m.content));
@@ -388,7 +396,16 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <div key={m.id} className={`msg ${m.role}`}>
             {m.role === "assistant" ? (
               <>
-                {m.content ? <Markdown text={m.content} /> : m.streaming && m.webSearch ? <div className="muted small">🌐 Pesquisando na web…</div> : <TypingDots />}
+                {m.content ? (
+                  <Markdown text={m.content} />
+                ) : m.streaming && m.image ? (
+                  <div className="gen-image-loading muted small">🎨 Criando a imagem… costuma levar de 10 a 40 segundos.</div>
+                ) : m.streaming && m.webSearch ? (
+                  <div className="muted small">🌐 Pesquisando na web…</div>
+                ) : (
+                  <TypingDots />
+                )}
+                {m.attachments && m.attachments.some((a) => a.kind === "image") && <GeneratedImages images={m.attachments.filter((a) => a.kind === "image")} />}
                 {m.sources && m.sources.length > 0 && <MessageSources sources={m.sources} />}
                 {(m.modelLabel || m.model || m.credits != null) && (
                   <div className="msg-meta">
@@ -397,6 +414,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                     {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
                     {m.privacy ? " · 🔒 privacidade reforçada" : ""}
                     {m.webSearch || m.sources?.length ? " · 🌐 pesquisou na web" : ""}
+                    {m.image || m.attachments?.some((x) => x.kind === "image") ? " · 🎨 imagem" : ""}
                   </div>
                 )}
               </>
@@ -461,7 +479,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKey}
           rows={Math.min(8, Math.max(2, input.split("\n").length))}
-          placeholder={isBuild ? (version ? "Peça uma mudança no app…" : "Ex.: um app para controlar as vendas da minha loja…") : "Pergunte qualquer coisa…"}
+          placeholder={isBuild ? (version ? "Peça uma mudança no app…" : "Ex.: um app para controlar as vendas da minha loja…") : imagePrefs.image === "on" ? "Descreva a imagem que você quer…" : "Pergunte qualquer coisa ou peça uma imagem…"}
           autoFocus
         />
         <div className="composer-bar">
@@ -469,6 +487,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
             📎
           </button>
           {!isBuildConv && <WebSearchToggle mode={webMode} onChange={setWebMode} willSearch={!!estimate?.webSearch} />}
+          {!isBuildConv && models.images && (
+            <ImageToggle mode={imagePrefs.image} onChange={(image) => setImagePrefs({ image })} willGenerate={!!estimate?.image} />
+          )}
+          {!isBuildConv && models.images && (estimate?.image || imagePrefs.image === "on") && (
+            <ImageOptions info={models.images} prefs={imageChoice} onChange={setImagePrefs} />
+          )}
           <span className="estimate small muted" title="Custo estimado antes de enviar. Você paga o custo real, que costuma ser menor.">
             {estimate ? (
               <>
