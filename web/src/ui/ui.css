@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Dohko UI · camada de layout padrão da Dohko Technology
+   Tokens de marca (laranja, fundo creme) ficam em :root, em styles.css.
+   Aqui: telas mantidas vivas, transições leves, foco visível, carregamento.
+   Regras: nada de biblioteca externa, animações ≤ 160 ms, só opacity/transform,
+   e tudo desligado para quem pede menos movimento no sistema.
+   ========================================================================== */
+
+:root {
+  --d-fast: 120ms;
+  --d-ease: cubic-bezier(.2, .7, .2, 1);
+  --d-focus: 0 0 0 3px #e8702a40;
+}
+
+[hidden] { display: none !important; }
+
+/* telas (conversas, painel, início): cada uma ocupa a área principal inteira */
+.d-view { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; animation: d-in var(--d-fast) var(--d-ease); }
+.d-view > * { flex: 1; min-height: 0; }
+@keyframes d-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* foco visível só para teclado */
+:where(button, a, select, [role="tab"]):focus-visible { outline: none; box-shadow: var(--d-focus); border-radius: 8px; }
+
+/* abas segmentadas: indicador de novidade e troca sem atraso */
+.seg button { transition: background-color var(--d-fast), color var(--d-fast); position: relative; }
+.seg button.on { box-shadow: 0 1px 2px #5a3a201a; }
+.seg-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+
+/* links que parecem itens de menu (navegação sem recarregar, mas abrem em nova aba com Ctrl/Cmd) */
+.d-link { color: inherit; text-decoration: none; }
+
+/* carregamento discreto: barra fina no topo em vez de tela vazia */
+.d-loading { position: relative; }
+.d-loading::before {
+  content: ""; position: absolute; top: 0; left: 0; height: 2px; width: 40%;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  animation: d-bar 900ms linear infinite;
+}
+@keyframes d-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+.d-skeleton { display: grid; gap: 14px; padding: 28px max(20px, calc((100% - 760px) / 2)); }
+.d-skeleton i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--panel-2), #fbf4ee, var(--panel-2)); background-size: 200% 100%; animation: d-shimmer 1.2s linear infinite; }
+.d-skeleton i:nth-child(2) { width: 70%; }
+.d-skeleton i:nth-child(3) { width: 85%; margin-left: auto; }
+@keyframes d-shimmer { to { background-position: -200% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+}
+
+/* o início fica centralizado na área principal */
+.d-view > .home { flex: 0 0 auto; }
+
+/* construtor no celular: chat e prévia viram abas (no computador ficam lado a lado) */
+.pane-tabs { display: none !important; }
+@media (max-width: 900px) {
+  .build-split { grid-template-columns: 1fr !important; grid-template-rows: auto 1fr !important; }
+  .build-split .pane-tabs { display: inline-flex !important; justify-self: center; margin: 10px 0 6px; }
+  .build-split .chat { border-bottom: 0 !important; }
+  .build-split[data-pane="chat"] > .preview, .build-split[data-pane="preview"] > .chat { display: none; }
+  /* cabeçalho da prévia quebra linha em vez de cortar os botões; no celular a prévia já é do tamanho do celular */
+  .preview-head { flex-wrap: wrap; row-gap: 8px; }
+  .preview-head .device-seg { display: none; }
+}
+
+.admin-link[aria-current="page"] { background: var(--panel-2); color: var(--text); box-shadow: inset 2px 0 0 var(--gold); }

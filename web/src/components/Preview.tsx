@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type Published } from "../api";
+import { Segmented } from "../ui/Segmented";
 import { AppDataPanel } from "./AppDataPanel";
 
 /** Liga o app ao cofre de dados de teste (mesma ideia do link publicado, que usa o cofre "publicado"). */
@@ -12,6 +13,8 @@ function withSdk(html: string, dataApi: string | null) {
 }
 
 interface Props {
+  /** conversa visível agora (em segundo plano, a aba Dados não fica consultando o servidor) */
+  active?: boolean;
   convId: string;
   dataApi: string | null;
   html: string | null;
@@ -22,10 +25,11 @@ interface Props {
   onPublished: (p: Published | null) => void;
 }
 
-export function Preview({ convId, dataApi, html: rawHtml, version, title, building, published, onPublished }: Props) {
+export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [tab, setTab] = useState<"preview" | "code" | "data">("preview");
-  const html = rawHtml ? withSdk(rawHtml, dataApi) : null;
+  // mesma string entre renders: o iframe só recarrega quando o app muda de versão
+  const html = useMemo(() => (rawHtml ? withSdk(rawHtml, dataApi) : null), [rawHtml, dataApi]);
   const [pubOpen, setPubOpen] = useState(false);
   const [pubBusy, setPubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -87,18 +91,29 @@ export function Preview({ convId, dataApi, html: rawHtml, version, title, buildi
   return (
     <section className="preview">
       <header className="preview-head">
-        <div className="seg">
-          <button className={tab === "preview" ? "on" : ""} onClick={() => setTab("preview")}>Prévia</button>
-          <button className={tab === "data" ? "on" : ""} onClick={() => setTab("data")}>Dados</button>
-          <button className={tab === "code" ? "on" : ""} onClick={() => setTab("code")}>Código</button>
-        </div>
+        <Segmented
+          label="Seções do app"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { id: "preview", label: "Prévia" },
+            { id: "data", label: "Dados" },
+            { id: "code", label: "Código" },
+          ]}
+        />
         {version > 0 && <span className="tag">versão {version}</span>}
         {building && <span className="building small">construindo…</span>}
         <div className="spacer" />
-        <div className="seg">
-          <button className={device === "desktop" ? "on" : ""} onClick={() => setDevice("desktop")} title="Computador">🖥</button>
-          <button className={device === "mobile" ? "on" : ""} onClick={() => setDevice("mobile")} title="Celular">📱</button>
-        </div>
+        <Segmented
+          className="device-seg"
+          label="Tamanho da prévia"
+          value={device}
+          onChange={setDevice}
+          items={[
+            { id: "desktop", label: "🖥", title: "Computador" },
+            { id: "mobile", label: "📱", title: "Celular" },
+          ]}
+        />
         <button className="btn ghost sm" disabled={!html} onClick={openTab}>Abrir ↗</button>
         <button className="btn ghost sm" disabled={!html} onClick={download}>Baixar</button>
         <div className="pub" ref={pubRef}>
@@ -126,17 +141,17 @@ export function Preview({ convId, dataApi, html: rawHtml, version, title, buildi
         </div>
       </header>
       <div className="preview-body">
-        {tab === "data" ? (
-          <AppDataPanel convId={convId} published={!!published} />
-        ) : !html ? (
+        {tab === "data" && active && <AppDataPanel convId={convId} published={!!published} />}
+        {tab !== "data" && !html && (
           <div className="preview-empty muted">
             <div className="preview-glyph">⚡</div>
             {building ? "Construindo a primeira versão do seu app…" : "A prévia do seu app aparece aqui."}
           </div>
-        ) : tab === "code" ? (
-          <pre className="code">{rawHtml}</pre>
-        ) : (
-          <div className={`frame-wrap ${device}`}>
+        )}
+        {tab === "code" && html && <pre className="code">{rawHtml}</pre>}
+        {/* a prévia continua montada nas outras abas: voltar para ela é instantâneo e o app não perde o estado */}
+        {html && (
+          <div className={`frame-wrap ${device}`} hidden={tab !== "preview"}>
             {/* sandbox: o app gerado roda isolado, sem acesso à sessão da Dohko */}
             <iframe title="Prévia do app" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcDoc={html} />
           </div>

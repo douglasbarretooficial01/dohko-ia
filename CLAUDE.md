@@ -47,7 +47,7 @@ src/
   mail.ts              e-mail transacional (Resend) ou log em desenvolvimento
   jobs.ts              expiração de créditos e reservas órfãs (15 min)
 migrations/            SQL numerado, aplicado ao subir (com pg_advisory_lock)
-web/                   React + Vite, sem framework de CSS (web/src/styles.css)
+web/                   React + Vite, sem framework de CSS (web/src/styles.css); layout e navegação padrão em web/src/ui (Dohko UI, ver docs/DOHKO-UI.md)
 test/                  vitest; fixtures em test/fixtures
 ```
 
