@@ -496,7 +496,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <span className="estimate small muted" title="Custo estimado antes de enviar. Você paga o custo real, que costuma ser menor.">
             {estimate ? (
               <>
-                {model === "auto" && <strong className="gold-text">Dohko One → </strong>}
+                {estimate.image ? "🎨 " : model === "auto" && <strong className="gold-text">Dohko One → </strong>}
                 {estimate.label} · <strong>~{fmt(estimate.expected)}</strong> crédito{estimate.expected === 1 ? "" : "s"}
               </>
             ) : (

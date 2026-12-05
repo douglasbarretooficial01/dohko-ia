@@ -159,8 +159,8 @@ a { color: var(--gold-text); }
 .composer { margin: 0 max(20px, calc((100% - 760px) / 2)) 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 8px; transition: .15s; }
 .composer:focus-within { border-color: #e8702a66; box-shadow: 0 0 0 3px #e8702a14; }
 .composer textarea { width: 100%; resize: none; border: 0; outline: none; background: transparent; padding: 4px; max-height: 240px; }
-.composer-bar { display: flex; align-items: center; gap: 10px; }
-.estimate { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.composer-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.estimate { flex: 1; min-width: 150px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .notice { margin: 0 max(20px, calc((100% - 760px) / 2)) 10px; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; font-size: 14px; }
 .notice span { flex: 1; }
