@@ -7,6 +7,7 @@
  * imagens: sem OpenRouter, o chat explica isso e não cobra nada. Modo simulado: imagem de exemplo, sem custo.
  */
 import { deflateSync } from "node:zlib";
+import { brandModels, PUBLIC_IMAGE_MODEL_NAMES, type Branded } from "./branding.js";
 
 export interface ImageModelInfo {
   /** ID interno da Dohko (vai para o banco e para o front). */
@@ -105,9 +106,12 @@ export const IMAGE_GEN = {
 };
 
 export class ImageCatalog {
-  private byId = new Map<string, ImageModelInfo>();
-  constructor(public models: ImageModelInfo[] = DEFAULT_IMAGE_MODELS, public defaultId = DEFAULT_IMAGE_MODEL) {
-    for (const m of models) this.byId.set(m.id, m);
+  private byId = new Map<string, ImageModelInfo & Branded>();
+  /** Modelos com os nomes Dohko em label/vendor/description (o cliente só vê "Dohko IA Online"). */
+  public models: (ImageModelInfo & Branded)[];
+  constructor(models: ImageModelInfo[] = DEFAULT_IMAGE_MODELS, public defaultId = DEFAULT_IMAGE_MODEL) {
+    this.models = brandModels(models, PUBLIC_IMAGE_MODEL_NAMES, "image");
+    for (const m of this.models) this.byId.set(m.id, m);
     if (!this.byId.has(defaultId)) {
       if (!models.length) throw new Error("CATALOGO_DE_IMAGENS_VAZIO");
       this.defaultId = models[0].id;
@@ -120,7 +124,7 @@ export class ImageCatalog {
     return this.byId.get(this.defaultId)!;
   }
   list() {
-    return this.models.map(({ providerModel: _p, ...m }) => m);
+    return this.models.map(({ providerModel: _p, providerLabel: _l, providerVendor: _v, ...m }) => m);
   }
 }
 
@@ -167,9 +171,9 @@ export function imageReply(prompt: string, model: ImageModelInfo, aspect: Aspect
 
 /** Mensagem quando o provedor não gera imagens (chave da Anthropic direto). Não cobra nada. */
 export const NO_IMAGE_PROVIDER_REPLY = [
-  "Para gerar imagens, a Dohko precisa da chave do **OpenRouter** (a mesma que liga GPT, Gemini e Claude).",
+  "A geração de imagens ainda não está disponível nesta conta da Dohko IA Online.",
   "",
-  "A chave da Anthropic direto só responde com o Claude, que não cria imagens. Rode `sh scripts/configurar.sh` e cole a chave do OpenRouter (openrouter.ai/keys). Nenhum crédito foi cobrado.",
+  "Fale com o suporte da Dohko para ativar. Nenhum crédito foi cobrado.",
 ].join("\n");
 
 // ---------------------------------------------------------------------------

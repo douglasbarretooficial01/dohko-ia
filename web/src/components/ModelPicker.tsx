@@ -30,7 +30,7 @@ export function ModelPicker({ models, value, onChange }: { models: ModelsData; v
           {models.models.map((m) => (
             <button key={m.id} className={`picker-item ${value === m.id ? "sel" : ""}`} onClick={() => { onChange(m.id); setOpen(false); }}>
               <div>
-                <strong>{m.label}</strong> <span className="muted small">{m.vendor}</span> <span className="tag">{TIER[m.tier]}</span>
+                <strong>{m.label}</strong> <span className="tag">{TIER[m.tier]}</span>
               </div>
               <span className="muted small">{m.description}</span>
             </button>

@@ -48,7 +48,7 @@ export interface ImageModelInfo {
 export type ImageMode = "auto" | "on" | "off";
 export type AspectRatio = "1:1" | "16:9" | "9:16" | "4:3" | "3:4";
 export interface ImagesInfo {
-  /** false = o servidor usa a chave da Anthropic direto, que não gera imagens. */
+  /** false = o provedor de IA configurado no servidor não gera imagens. */
   available: boolean;
   simulated: boolean;
   defaultModel: string;

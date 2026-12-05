@@ -61,7 +61,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   const [messages, setMessages] = useState<LiveMessage[]>([]);
   const [input, setInput] = useState("");
   const [savedModel, setModel] = useState(() => localStorageGet("dohko:model") ?? "auto");
-  // modelo salvo que não existe mais no catálogo atual (ex.: trocou OpenRouter por Claude direto) volta para o Dohko One
+  // modelo salvo que não existe mais no catálogo atual (ex.: trocou de provedor de IA) volta para o Dohko One
   const model = savedModel === "auto" || models.models.some((x) => x.id === savedModel) ? savedModel : "auto";
   const [busy, setBusy] = useState(false);
   const [webMode, setWebMode] = useWebSearchMode();
@@ -409,7 +409,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                 {m.sources && m.sources.length > 0 && <MessageSources sources={m.sources} />}
                 {(m.modelLabel || m.model || m.credits != null) && (
                   <div className="msg-meta">
-                    {m.modelLabel ?? models.models.find((x) => x.id === m.model)?.label ?? m.model}
+                    {m.modelLabel ?? modelLabel(models, m.model)}
                     {m.reason && model === "auto" ? ` · Dohko One: ${m.reason}` : ""}
                     {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
                     {m.privacy ? " · 🔒 privacidade reforçada" : ""}
@@ -553,4 +553,10 @@ function localStorageSet(k: string, v: string) {
   } catch {
     /* sem storage disponível */
   }
+}
+
+/** Nome do modelo para o selo da resposta: sempre um nome Dohko, nunca o ID interno. */
+function modelLabel(models: ModelsData, id?: string | null) {
+  if (!id) return "Dohko IA Online";
+  return models.models.find((x) => x.id === id)?.label ?? models.images?.models.find((x) => x.id === id)?.label ?? "Dohko IA Online";
 }
