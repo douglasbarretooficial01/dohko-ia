@@ -9,8 +9,10 @@ export interface ModelInfo {
   vendor: string;
   description: string;
   tier: Tier;
-  /** ID do modelo no OpenRouter. */
+  /** ID do modelo no OpenRouter ("fornecedor/modelo"). O prefixo diz qual chave direta atende (anthropic, openai, google). */
   providerModel: string;
+  /** Opcional: ID na API do próprio fornecedor, quando não segue a regra de directModelId. */
+  direct?: string;
   /** Preço em US$ por 1M tokens (para estimar antes de rodar; o custo real vem do provedor). */
   price: { in: number; out: number };
 }
@@ -86,21 +88,6 @@ export const DEFAULT_MODELS: ModelInfo[] = [
   },
 ];
 
-/**
- * Catálogo quando a Dohko usa a chave da Anthropic direto (sem OpenRouter): só modelos Claude.
- * IDs da API da Anthropic; preços iguais aos do catálogo do OpenRouter (repasse sem acréscimo).
- */
-export const ANTHROPIC_MODELS: ModelInfo[] = [
-  { ...DEFAULT_MODELS.find((m) => m.id === "claude-haiku")!, providerModel: "claude-haiku-5-5" },
-  { ...DEFAULT_MODELS.find((m) => m.id === "claude-sonnet")!, providerModel: "claude-sonnet-5-5" },
-];
-export const ANTHROPIC_TIER_DEFAULT: Record<Tier | "build", string> = {
-  fast: "claude-haiku",
-  balanced: "claude-sonnet",
-  deep: "claude-sonnet",
-  build: "claude-sonnet",
-};
-
 /** Qual modelo o Dohko One usa para cada nível. */
 export const TIER_DEFAULT: Record<Tier | "build", string> = {
   fast: "claude-haiku",
@@ -108,6 +95,28 @@ export const TIER_DEFAULT: Record<Tier | "build", string> = {
   deep: "claude-sonnet",
   build: "claude-sonnet",
 };
+
+/**
+ * Quando o modelo padrão de um nível não está disponível (falta a chave do fornecedor dele),
+ * usa outro do mesmo nível; sem nenhum, o mais próximo nesta ordem.
+ */
+const TIER_FALLBACK: Record<Tier | "build", Tier[]> = {
+  fast: ["fast", "balanced", "deep"],
+  balanced: ["balanced", "deep", "fast"],
+  deep: ["deep", "balanced", "fast"],
+  build: ["deep", "balanced", "fast"],
+};
+
+export function resolveTierDefaults(models: ModelInfo[], wanted: Record<Tier | "build", string>): Record<Tier | "build", string> {
+  if (!models.length) throw new Error("CATALOGO_VAZIO");
+  const out = { ...wanted };
+  for (const k of Object.keys(TIER_FALLBACK) as (Tier | "build")[]) {
+    if (models.some((m) => m.id === wanted[k])) continue;
+    const pick = TIER_FALLBACK[k].map((t) => models.find((m) => m.tier === t)).find(Boolean) ?? models[0];
+    out[k] = pick.id;
+  }
+  return out;
+}
 
 export class ModelCatalog {
   private byId = new Map<string, ModelInfo>();

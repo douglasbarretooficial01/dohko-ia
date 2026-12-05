@@ -14,12 +14,17 @@ const schema = z.object({
   USD_TO_BRL: z.coerce.number().default(5.5),
   /** Segredo para assinar a sessão de login. Gere com: openssl rand -hex 32 */
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET precisa de pelo menos 32 caracteres"),
-  /** Chave do OpenRouter (https://openrouter.ai/keys). Vazia = modo simulado. */
-  OPENROUTER_API_KEY: z.string().default(""),
-  /** Chave da Anthropic (https://console.anthropic.com): a Dohko responde com o Claude, sem OpenRouter.
-   *  Se as duas chaves existirem, o OpenRouter tem preferência (mais modelos). */
+  /** Chaves de IA, todas opcionais (nenhuma = modo simulado). Cada modelo vai primeiro pela chave direta do
+   *  fornecedor dele e, se ela falhar antes de responder, pelo OpenRouter. Ver src/llm/routing.ts. */
+  /** Anthropic (https://console.anthropic.com): Claude. */
   ANTHROPIC_API_KEY: z.string().default(""),
-  /** Motor da busca na web do chat pelo OpenRouter (exa, parallel ou perplexity). Com a chave da Anthropic, a busca é a do próprio Claude. */
+  /** OpenAI (https://platform.openai.com/api-keys): GPT e GPT Image. */
+  OPENAI_API_KEY: z.string().default(""),
+  /** Google Gemini (https://aistudio.google.com/apikey, com faturamento ativo): Gemini e Nano Banana. */
+  GEMINI_API_KEY: z.string().default(""),
+  /** OpenRouter (https://openrouter.ai/keys): todos os modelos numa chave só; reserva das chaves diretas e único caminho para FLUX, Seedream e Recraft. */
+  OPENROUTER_API_KEY: z.string().default(""),
+  /** Motor da busca na web pelo OpenRouter (exa, parallel ou perplexity). Pelas chaves diretas, a busca é a do próprio fornecedor. */
   WEB_SEARCH_ENGINE: z.enum(["exa", "parallel", "perplexity"]).default("exa"),
   /** E-mail (Resend). Vazio = os e-mails aparecem no log da API. */
   RESEND_API_KEY: z.string().default(""),

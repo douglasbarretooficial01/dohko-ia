@@ -2,9 +2,11 @@
  * Busca na web no chat: a Dohko pesquisa antes de responder perguntas sobre fatos atuais
  * (preços, cotações, notícias, placares, previsão do tempo) e cita as fontes.
  *
- * Quem pesquisa é o próprio provedor de IA, sem chave nova:
+ * Quem pesquisa é o próprio provedor de IA que atende o modelo, sem chave nova:
  * - OpenRouter: plugin "web" (motor Exa por padrão, US$ 0,007 por busca com até 10 resultados);
  * - Anthropic direto: ferramenta web_search do Claude (US$ 0,01 por busca);
+ * - OpenAI direto: ferramenta web_search da API Responses (US$ 0,01 por busca), em src/llm/direct.ts;
+ * - Gemini direto: grounding com a Busca Google (US$ 0,014 por consulta), em src/llm/direct.ts;
  * - modo simulado: fontes de exemplo, sem custo.
  */
 
