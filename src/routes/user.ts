@@ -22,6 +22,7 @@ import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
 import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
 import type { StatusItem } from "../config-status.js";
 import { routeTier } from "../llm/router.js";
+import { appTemplateList, findAppTemplate, templateIntro } from "../app-templates/index.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -368,6 +369,36 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       b.expertId ?? null,
     ]);
     return reply.code(201).send({ id, kind: b.kind, title, artifact_version: 0, expert_id: b.expertId ?? null, expert_emoji: expert?.emoji ?? null, expert_name: expert?.name ?? null });
+  });
+
+  // Modelos de negócio prontos: o app nasce na versão 1, sem chamar o modelo (não gasta créditos)
+  app.get("/api/app-templates", async () => appTemplateList());
+
+  app.post("/api/conversations/:id/template", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const { template } = z.object({ template: z.string().max(40) }).parse(req.body);
+    const t = findAppTemplate(template);
+    if (!t) throw err(404, "MODELO_NAO_ENCONTRADO");
+    const c = await loadConv(req, id);
+    if (c.kind !== "build") throw err(400, "MODELO_SO_NO_CONSTRUTOR");
+    // só num app vazio: nunca sobrescreve versões que o usuário já tem
+    const r = await pool.query(
+      `update conversations set artifact_html = $2, artifact_version = 1,
+              title = case when title = 'Novo app' then $3 else title end, updated_at = now()
+       where id = $1 and artifact_version = 0 returning title, artifact_version`,
+      [id, t.html, t.name],
+    );
+    if (!r.rowCount) throw err(409, "APP_JA_TEM_VERSAO");
+    const content = templateIntro(t);
+    const msgId = `msg_${randomUUID()}`;
+    await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,null,null)", [msgId, id, content]);
+    await audit(pool, req.session!.wid, req.session!.uid, "app.template", r.rows[0].title, { template: t.key });
+    return {
+      title: r.rows[0].title,
+      artifactHtml: t.html,
+      artifactVersion: 1,
+      message: { id: msgId, role: "assistant", content, model: null, credits: null, created_at: new Date().toISOString() },
+    };
   });
 
   app.get("/api/conversations/:id", async (req) => {

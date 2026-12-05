@@ -37,6 +37,7 @@ src/
   routes/sso.ts        login corporativo OIDC (Google Workspace / Microsoft 365) e configuração por domínio
   routes/integrations.ts  especialistas consultáveis por outros apps da Dohko (/workspaces/:wid/experts…, x-api-key, cobra créditos do workspace)
   routes/appdata.ts    dados dos apps do construtor: público /apps/{test|live}/… (envia; só lê "publico_*") e painel do dono /api/conversations/:id/data
+  app-templates/       modelos de negócio prontos do construtor (salão, cardápio com Pix, orçamentos, clientes, estoque, contatos): HTML completo com CONFIG no topo; POST /api/conversations/:id/template aplica num app vazio, sem gastar créditos
   sdk/                 window.dohko injetado nos apps (enviar, listar, pix, qrcode, whatsapp); pix.ts = BR Code do Banco Central
   audit.ts             histórico de auditoria do workspace
   credits/             motor de créditos (pricing, engine, repo em memória e Postgres)
@@ -64,6 +65,7 @@ test/                  vitest; fixtures em test/fixtures
 - **Business** (`isBusinessPlan`): privacidade reforçada (OpenRouter com `provider: { data_collection: "deny", zdr: true }`), limite mensal de créditos por pessoa (402 `LIMITE_DO_MEMBRO`), auditoria (`GET /api/audit`, só dono) e login corporativo. Recursos Business fora do plano respondem 403 `RECURSO_DO_BUSINESS`. A auditoria grava sempre (todos os planos); só a visualização é do Business.
 - **Login corporativo**: só aceita e-mail comprovado pelo provedor (Google `email_verified` + `hd`; Microsoft UPN de conta corporativa, conta pessoal recusada). Um workspace só reivindica o domínio que o **dono comprovou entrando pelo login corporativo**; domínios pessoais (gmail, outlook…) nunca. Com "obrigatório", e-mails do domínio não entram nem se cadastram com senha e não recebem link de redefinição. Estado e PKCE em cookie assinado de 10 minutos.
 - **Apps publicados** (`/p/:slug`) são servidos com `Content-Security-Policy: sandbox` sem `allow-same-origin`. Nunca adicione `allow-same-origin` (o app publicado passaria a poder usar a sessão de quem está logado).
+- **Modelos prontos** (`src/app-templates/`): o JavaScript fica dentro de `String.raw`, então nada de crases nem `${`. Lista pública (`publico_*`) nunca recebe nome, telefone, e-mail, CPF ou endereço (o teste confere). Aplicar modelo só em app com `artifact_version = 0` (409 `APP_JA_TEM_VERSAO`).
 - **Dados dos apps**: qualquer visitante pode ENVIAR registros; ler só coleções `publico_*` (o prompt proíbe dados pessoais nelas). Dono vê tudo no painel. Rotas públicas ficam fora do escopo `/api`, sem cookies, com CORS `*`; prévia usa chave HMAC por conversa e dados `test` separados dos `live`. Limites em `APP_DATA_LIMITS`.
 - **Isolamento**: toda consulta filtra por `workspace_id` da sessão; conversas também por `user_id`.
 - **Erros da API**: códigos em MAIÚSCULAS_COM_UNDERLINE em português (`SALDO_INSUFICIENTE`, `SOMENTE_DONO`), via `Object.assign(new Error(code), { statusCode })`. O front traduz para frases.
@@ -87,4 +89,4 @@ Histórico completo e próximos passos combinados: `docs/HANDOFF.md`.
 1. **Chave de IA** (`ANTHROPIC_API_KEY` ou `OPENROUTER_API_KEY`): sem ela o app fica em modo simulado. No Mac ainda está vazia.
 2. **Publicar online** em shioncorp.com.br numa VPS existente (subdomínio e VPS a confirmar). A VPS `dohko` roda VoIP: conferir portas 80/443 antes; nunca mexer no firewall dela.
 3. Stripe (chaves e webhook), Resend, login corporativo: pelo `scripts/configurar.sh`.
-4. Produto, nesta ordem: modelos de negócio brasileiros no construtor → correção automática grátis de erros da prévia → busca na web no chat → WhatsApp como canal, OCR.
+4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → correção automática grátis de erros da prévia → busca na web no chat → WhatsApp como canal, OCR.
