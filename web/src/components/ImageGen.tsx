@@ -81,7 +81,7 @@ export function ImageOptions({ info, prefs, onChange }: { info: ImagesInfo; pref
         <option value="auto">Automático{def ? ` (${def.label})` : ""}</option>
         {info.models.map((m) => (
           <option key={m.id} value={m.id} title={m.description}>
-            {m.label} · {m.vendor}
+            {m.label}
           </option>
         ))}
       </select>

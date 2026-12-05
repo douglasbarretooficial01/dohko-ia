@@ -9,6 +9,7 @@
  * Modo simulado: imagem de exemplo, sem custo.
  */
 import { deflateSync } from "node:zlib";
+import { brandModels, PUBLIC_IMAGE_MODEL_NAMES, type Branded } from "./branding.js";
 
 export interface ImageModelInfo {
   /** ID interno da Dohko (vai para o banco e para o front). */
@@ -109,9 +110,12 @@ export const IMAGE_GEN = {
 };
 
 export class ImageCatalog {
-  private byId = new Map<string, ImageModelInfo>();
-  constructor(public models: ImageModelInfo[] = DEFAULT_IMAGE_MODELS, public defaultId = DEFAULT_IMAGE_MODEL) {
-    for (const m of models) this.byId.set(m.id, m);
+  private byId = new Map<string, ImageModelInfo & Branded>();
+  /** Modelos com os nomes Dohko em label/vendor/description (o cliente só vê "Dohko IA Online"). */
+  public models: (ImageModelInfo & Branded)[];
+  constructor(models: ImageModelInfo[] = DEFAULT_IMAGE_MODELS, public defaultId = DEFAULT_IMAGE_MODEL) {
+    this.models = brandModels(models, PUBLIC_IMAGE_MODEL_NAMES, "image");
+    for (const m of this.models) this.byId.set(m.id, m);
     if (!this.byId.has(defaultId)) {
       if (!models.length) throw new Error("CATALOGO_DE_IMAGENS_VAZIO");
       this.defaultId = models[0].id;
@@ -124,7 +128,7 @@ export class ImageCatalog {
     return this.byId.get(this.defaultId)!;
   }
   list() {
-    return this.models.map(({ providerModel: _p, ...m }) => m);
+    return this.models.map(({ providerModel: _p, providerLabel: _l, providerVendor: _v, ...m }) => m);
   }
 }
 

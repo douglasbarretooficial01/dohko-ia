@@ -1,4 +1,5 @@
 import { MODEL_COST_USD_PER_MTOK } from "../credits/config.js";
+import { brandModels, PUBLIC_MODEL_NAMES, type Branded } from "./branding.js";
 
 export type Tier = "fast" | "balanced" | "deep";
 
@@ -119,10 +120,13 @@ export function resolveTierDefaults(models: ModelInfo[], wanted: Record<Tier | "
 }
 
 export class ModelCatalog {
-  private byId = new Map<string, ModelInfo>();
+  private byId = new Map<string, ModelInfo & Branded>();
+  /** Modelos com os nomes Dohko em label/vendor/description (o cliente só vê "Dohko IA Online"). */
+  public models: (ModelInfo & Branded)[];
 
-  constructor(public models: ModelInfo[] = DEFAULT_MODELS, public tierDefault = TIER_DEFAULT) {
-    for (const m of models) {
+  constructor(models: ModelInfo[] = DEFAULT_MODELS, public tierDefault = TIER_DEFAULT) {
+    this.models = brandModels(models, PUBLIC_MODEL_NAMES, "text");
+    for (const m of this.models) {
       this.byId.set(m.id, m);
       // registra o preço no motor de créditos para estimativas
       MODEL_COST_USD_PER_MTOK[m.id] = { in: m.price.in, out: m.price.out };
@@ -137,6 +141,6 @@ export class ModelCatalog {
   }
 
   public list() {
-    return this.models.map(({ providerModel: _p, ...m }) => m);
+    return this.models.map(({ providerModel: _p, providerLabel: _l, providerVendor: _v, ...m }) => m);
   }
 }

@@ -5,6 +5,7 @@ import { PostgresRepo } from "../src/credits/pg-repo.js";
 import { migrate } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 import { ModelCatalog } from "../src/llm/models.js";
+import { FORBIDDEN_BRANDS } from "../src/llm/branding.js";
 import { MockProvider, type LLMProvider } from "../src/llm/provider.js";
 import { extractHtml } from "../src/llm/prompts.js";
 import { routeTier } from "../src/llm/router.js";
@@ -248,6 +249,10 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
     expect(m.auto.label).toBe("Dohko One");
     expect(m.models.length).toBeGreaterThan(3);
     expect(m.models[0].providerModel).toBeUndefined(); // não expõe o ID do provedor
+    // marca única: nada de nomes de outras IAs no que vai para o navegador (só os IDs internos)
+    const visible = JSON.stringify([m.auto, m.models, m.images].map((x) => JSON.parse(JSON.stringify(x), (k, v) => (k === "id" || k === "defaultModel" ? undefined : v))));
+    expect(visible).not.toMatch(FORBIDDEN_BRANDS);
+    expect(m.models.every((x: any) => x.vendor === "Dohko IA Online" && x.providerLabel === undefined)).toBe(true);
     expect((await call("GET", "/api/plans")).json().every((p: any) => p.priceBRL > 0)).toBe(true);
   });
 });

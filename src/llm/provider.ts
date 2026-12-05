@@ -403,9 +403,9 @@ const MOCK_SOURCES: WebSource[] = [
   { url: "https://g1.globo.com/", title: "g1 (exemplo)" },
 ];
 
-function mockAnswer(question: string, model: string) {
+function mockAnswer(question: string, _model: string) {
   return [
-    `**Modo simulado** (modelo \`${model}\`): a IA ainda não está ligada. Rode \`sh scripts/configurar.sh\` e cole a chave do Claude (console.anthropic.com) ou do OpenRouter para respostas reais.`,
+    `**Modo simulado**: a IA da Dohko IA Online ainda não está ligada neste servidor (o administrador precisa configurar a chave de IA).`,
     "",
     `Você perguntou: _${question.slice(0, 200)}_`,
     "",
@@ -442,7 +442,7 @@ function mockApp(prompt: string) {
 <body>
   <div class="card">
     <h1>Fale com a gente</h1>
-    <p style="margin:0;color:#94a3b8">Pedido: <em>${safe}</em> · modo simulado (configure a chave do OpenRouter para apps sob medida)</p>
+    <p style="margin:0;color:#94a3b8">Pedido: <em>${safe}</em> · modo simulado (a IA da Dohko ainda não está ligada neste servidor)</p>
     <form id="f">
       <label>Nome</label><input name="nome" required>
       <label>WhatsApp</label><input name="whatsapp" required placeholder="(11) 99999-9999">

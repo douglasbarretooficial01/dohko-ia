@@ -284,12 +284,12 @@ function Home({ name, onNew }: { name: string; onNew: (k: "chat" | "build") => v
     <div className="home">
       <div className="logo-mark big"><img src="/dohko-icone.png" alt="Dohko" /></div>
       <h1>Olá, {name.split(" ")[0]}. O que vamos fazer hoje?</h1>
-      <p className="muted">Converse com os melhores modelos de IA ou descreva um app e veja ele nascer.</p>
+      <p className="muted">Converse com a Dohko IA Online ou descreva um app e veja ele nascer.</p>
       <div className="home-cards">
         <button className="home-card" onClick={() => onNew("chat")}>
           <span className="home-icon">💬</span>
           <strong>Conversar</strong>
-          <span className="muted">GPT, Claude e Gemini em um só lugar. O Dohko One escolhe o modelo certo para cada pedido.</span>
+          <span className="muted">Os modelos da Dohko IA Online em um só lugar. O Dohko One escolhe o modelo certo para cada pedido.</span>
         </button>
         <button className="home-card" onClick={() => onNew("build")}>
           <span className="home-icon">⚡</span>

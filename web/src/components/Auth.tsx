@@ -100,7 +100,7 @@ export function Auth({ onAuth, invite, resetToken, ssoError }: { onAuth: (me: Me
           <em>do jeito brasileiro.</em>
         </h1>
         <ul className="auth-points">
-          <li>GPT, Claude e Gemini em um só lugar, com o Dohko One escolhendo o melhor modelo para cada pedido</li>
+          <li>Vários modelos da Dohko IA Online em um só lugar, com o Dohko One escolhendo o melhor para cada pedido</li>
           <li>Descreva um app e veja ele funcionando em segundos</li>
           <li>Preço em reais e custo mostrado antes de cada pedido</li>
         </ul>

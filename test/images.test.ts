@@ -8,6 +8,7 @@ import { createPool } from "../src/db/pool.js";
 import { ImageCatalog, looksLikeImageEdit, mockImagePng, mockSize, shouldGenerateImage, wantsImage, DEFAULT_IMAGE_MODELS } from "../src/llm/images.js";
 import { ModelCatalog } from "../src/llm/models.js";
 import { decodeImage, MockProvider, OpenRouterProvider, type ImageOptions, type LLMProvider } from "../src/llm/provider.js";
+import { FORBIDDEN_BRANDS } from "../src/llm/branding.js";
 
 const DB = process.env.TEST_DATABASE_URL;
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -177,7 +178,7 @@ describe.skipIf(!DB)("imagens no chat (/api)", () => {
     const q = "crie uma imagem de um hambúrguer artesanal";
     const auto = (await call("POST", "/api/estimate", { conversationId: chatId, content: q })).json();
     expect(auto.image).toMatchObject({ aspectRatio: "1:1", edit: false, available: true });
-    expect(auto.model.label).toBe("GPT Image 2");
+    expect(auto.model.label).toBe("Dohko Imagem Texto");
     const pro = (await call("POST", "/api/estimate", { conversationId: chatId, content: q, imageModel: "nano-banana-pro" })).json();
     expect(pro.expected).toBeGreaterThan(auto.expected);
     const off = (await call("POST", "/api/estimate", { conversationId: chatId, content: q, image: "off" })).json();
@@ -254,6 +255,7 @@ describe.skipIf(!DB)("imagens no chat (/api)", () => {
     expect(done.event).toBe("done");
     expect(done.data.content).toMatch(/Dohko IA Online/);
     expect(done.data.content).not.toMatch(/OpenRouter|OpenAI|Gemini|Google|Claude|Anthropic|GPT/i); // o cliente só vê a Dohko
+    expect(done.data.content).not.toMatch(FORBIDDEN_BRANDS);
     expect(done.data.credits).toBe(0);
     expect((await call("GET", "/api/me")).json().balance.total).toBeCloseTo(before, 2);
   });

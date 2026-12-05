@@ -716,7 +716,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       const simulated = d.provider.name === "mock";
       const content =
         (simulated
-          ? "**Modo simulado:** esta é uma imagem de exemplo. Com a chave do OpenRouter configurada, a Dohko gera a imagem de verdade.\n\n"
+          ? "**Modo simulado:** esta é uma imagem de exemplo. Com a IA ligada no servidor, a Dohko gera a imagem de verdade.\n\n"
           : "") + imageReply(o.prompt, model, o.aspect, o.edited);
       const msgId = await saveReply(content, settle.charged);
       const saved: { id: string; name: string; kind: "image" }[] = [];
