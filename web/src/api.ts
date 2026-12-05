@@ -149,6 +149,8 @@ export interface Conversation {
   title: string;
   artifactHtml: string | null;
   artifactVersion: number;
+  /** a versão atual já teve a correção automática grátis */
+  autofixUsed?: boolean;
   dataApi: string | null;
   published: Published | null;
   expert: { id: string; name: string; emoji: string; description: string } | null;
@@ -295,12 +297,27 @@ export interface StreamHandlers {
 }
 
 /** Envia a mensagem e lê a resposta em streaming (SSE sobre fetch). */
-export async function sendMessage(convId: string, content: string, model: string, h: StreamHandlers, signal?: AbortSignal, attachmentIds: string[] = []) {
-  const r = await fetch(`/api/conversations/${convId}/messages`, {
+export function sendMessage(convId: string, content: string, model: string, h: StreamHandlers, signal?: AbortSignal, attachmentIds: string[] = []) {
+  return streamPost(`/api/conversations/${convId}/messages`, { content, model, attachmentIds }, h, signal);
+}
+
+/** Erro de JavaScript relatado pela prévia do app. */
+export interface PreviewError {
+  message: string;
+  line?: number | null;
+}
+
+/** Correção automática grátis: a Dohko conserta o erro que a prévia mostrou, sem cobrar créditos. */
+export function sendAutofix(convId: string, version: number, errors: PreviewError[], h: StreamHandlers, signal?: AbortSignal) {
+  return streamPost(`/api/conversations/${convId}/autofix`, { version, errors }, h, signal);
+}
+
+async function streamPost(url: string, body: unknown, h: StreamHandlers, signal?: AbortSignal) {
+  const r = await fetch(url, {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ content, model, attachmentIds }),
+    body: JSON.stringify(body),
     signal,
   });
   if (!r.ok || !r.body) {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, ApiError, fmt, sendMessage, type AppTemplate, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
+import { api, ApiError, fmt, sendAutofix, sendMessage, type AppTemplate, type PreviewError, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
 import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
@@ -70,6 +70,9 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   const [unseenVersion, setUnseenVersion] = useState(false);
   const [templates, setTemplates] = useState<AppTemplate[]>([]);
   const [applying, setApplying] = useState<string | null>(null);
+  const [fixing, setFixing] = useState(false);
+  // versões que já pediram correção automática nesta tela (o servidor também limita a 1 por versão)
+  const fixedRef = useRef(new Set<number>());
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -84,6 +87,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         setMessages(c.messages);
         setHtml(c.artifactHtml);
         setVersion(c.artifactVersion);
+        if (c.autofixUsed) fixedRef.current.add(c.artifactVersion);
         setPublished(c.published);
       })
       .catch((e) => {
@@ -253,6 +257,60 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
       setBusy(false);
       abortRef.current = null;
       taRef.current?.focus();
+    }
+  };
+
+  /** A prévia mostrou erro de JavaScript: a Dohko conserta sozinha, sem cobrar créditos (1 tentativa por versão). */
+  const autoFix = async (v: number, errors: PreviewError[]) => {
+    if (busy || !conv || v !== version || v === 0 || fixedRef.current.has(v)) return;
+    fixedRef.current.add(v);
+    setBusy(true);
+    setFixing(true);
+    setNotice(null);
+    const tempUser: LiveMessage = { id: `tmp-fu-${Date.now()}`, role: "user", content: `🔧 Correção automática (grátis): a prévia mostrou um erro e pedi para consertar.\n\nErro: ${errors[0].message}` };
+    const tempAsst: LiveMessage = { id: `tmp-fa-${Date.now()}`, role: "assistant", content: "", streaming: true };
+    setMessages((m) => [...m, tempUser, tempAsst]);
+    const patch = (fn: (m: LiveMessage) => LiveMessage) => setMessages((ms) => ms.map((m) => (m.id === tempAsst.id ? fn(m) : m)));
+    const ac = new AbortController();
+    abortRef.current = ac;
+    try {
+      await sendAutofix(
+        convId,
+        v,
+        errors,
+        {
+          onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy })),
+          onDelta: (t) => patch((m) => ({ ...m, content: m.content + t })),
+          onDone: (d) => {
+            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, streaming: false }));
+            onBalance(d.balance);
+            if (d.artifactHtml) {
+              // versão que veio de correção automática não pede outra (evita laço de consertos)
+              if (d.artifactVersion) fixedRef.current.add(d.artifactVersion);
+              setHtml(d.artifactHtml);
+              setVersion(d.artifactVersion ?? 0);
+              setUnseenVersion(true);
+            }
+            onActivity();
+          },
+          onError: (d) => {
+            patch((m) => ({ ...m, streaming: false }));
+            setNotice({ kind: "error", text: d.message ?? "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
+          },
+        },
+        ac.signal,
+      );
+    } catch (e) {
+      // sem correção: tira as mensagens provisórias e, quando fizer sentido, explica
+      setMessages((ms) => ms.filter((m) => m.id !== tempUser.id && m.id !== tempAsst.id));
+      if (e instanceof ApiError && e.code === "LIMITE_DE_CORRECOES") {
+        setNotice({ kind: "error", text: "O app da prévia mostrou um erro, mas o limite diário de correções grátis acabou. Descreva o problema no chat para eu consertar." });
+      }
+    } finally {
+      patch((m) => ({ ...m, streaming: false }));
+      setBusy(false);
+      setFixing(false);
+      abortRef.current = null;
     }
   };
 
@@ -441,7 +499,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         ]}
       />
       {chat}
-      <Preview active={active} convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} />
+      <Preview active={active} convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} onPreviewErrors={autoFix} fixing={fixing} />
     </div>
   );
 }
