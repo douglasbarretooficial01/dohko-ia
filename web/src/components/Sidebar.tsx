@@ -1,6 +1,7 @@
 import type { ConvSummary, ExpertSummary, Me } from "../api";
 import { fmt } from "../api";
 import { isPlainClick, routePath } from "../ui/router";
+import { InstallButton } from "../install/InstallApp";
 
 interface Props {
   me: Me;
@@ -113,6 +114,7 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
             📊 Painel
           </a>
         )}
+        <InstallButton />
       </div>
       <div className="credit-card">
         <div className="credit-head">

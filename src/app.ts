@@ -266,7 +266,10 @@ export function buildApp(d: AppDeps) {
       // o index.html é sempre conferido, para cada versão nova chegar na hora
       setHeaders: (res, path) => {
         if (/[\\/]assets[\\/]/.test(path)) res.header("cache-control", "public, max-age=31536000, immutable");
-        else if (path.endsWith("index.html")) res.header("cache-control", "no-cache");
+        else if (/(index\.html|sw\.js|manifest\.webmanifest)$/.test(path)) res.header("cache-control", "no-cache");
+        // app instalável (Windows, Mac, celular): o service worker vale para o site todo
+        if (path.endsWith("sw.js")) res.header("service-worker-allowed", "/");
+        if (path.endsWith(".webmanifest")) res.header("content-type", "application/manifest+json; charset=utf-8");
       },
     });
     app.setNotFoundHandler((req, reply) => {
