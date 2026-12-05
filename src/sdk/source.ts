@@ -18,6 +18,8 @@ export function sdkSource(): string {
 (function () {
   "use strict";
   ${qr}
+  // tsx/esbuild (npm run dev) embrulha funções com __name(...) ao converter para texto; no build (tsc) isso não aparece
+  var __name = function (f) { return f; };
   var pixPayload = ${pixPayload.toString()};
   var cfg = window.__DOHKO || {};
   var base = cfg.api || "";

@@ -55,8 +55,9 @@ Posicionamento decidido em 28/11: **"a Lovable faz o app; a Dohko faz o app que 
 
 Na ordem do plano "melhor que a Lovable":
 
-1. **Modelos de negócio brasileiros** prontos no construtor: salão com agendamento, cardápio com pedido e Pix, orçamento,
-   cadastro de clientes, estoque, captação de contatos.
+1. ~~**Modelos de negócio brasileiros** prontos no construtor~~ (feito em 04/12, `src/app-templates/`): salão com agendamento,
+   cardápio com pedido e Pix, orçamentos, cadastro de clientes, controle de estoque, captação de contatos. O app nasce na
+   versão 1 sem gastar créditos e é editado pelo chat.
 2. **Correção automática grátis**: a prévia avisa quando o app quebra (erro de JavaScript via `postMessage`) e a Dohko conserta
    sozinha, sem cobrar crédito (limitar a 1 tentativa por versão; custo vai para a margem).
 3. **Busca na web no chat**: o Dohko One percebe perguntas que dependem de informação atual (placar, preço, notícia) e pesquisa
