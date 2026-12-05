@@ -145,6 +145,14 @@ a { color: var(--gold-text); }
 .suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 640px; }
 .suggestion { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: #4a423b; transition: .15s; }
 .suggestion:hover { border-color: #e8702a66; color: var(--text); }
+.templates { width: 100%; max-width: 760px; margin-bottom: 6px; display: grid; gap: 10px; text-align: left; }
+.templates-head { display: grid; gap: 2px; text-align: center; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.template-card { display: grid; gap: 4px; align-content: start; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: var(--text); transition: .15s; }
+.template-card:hover:not(:disabled) { border-color: #e8702a; box-shadow: 0 2px 10px #e8702a1f; }
+.template-card:disabled { opacity: .6; cursor: wait; }
+.template-emoji { font-size: 22px; }
+.templates-or { margin-top: 4px; }
 
 .composer { margin: 0 max(20px, calc((100% - 760px) / 2)) 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px 8px; transition: .15s; }
 .composer:focus-within { border-color: #e8702a66; box-shadow: 0 0 0 3px #e8702a14; }
@@ -242,7 +250,7 @@ a { color: var(--gold-text); }
   .menu-open .backdrop { display: block; position: fixed; inset: 0; background: #2a1d1466; z-index: 30; }
   .menu-btn { display: block; position: absolute; top: 12px; left: 12px; z-index: 10; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; width: 36px; height: 36px; }
   .chat-head { padding-left: 58px; }
-  .home-cards, .suggestions { grid-template-columns: 1fr; }
+  .home-cards, .suggestions, .template-grid { grid-template-columns: 1fr; }
   .build-split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .build-split .chat { border-right: 0; border-bottom: 1px solid var(--line); }
   .picker-menu { width: min(340px, 86vw); }

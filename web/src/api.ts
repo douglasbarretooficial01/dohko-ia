@@ -46,6 +46,14 @@ export interface ConvSummary {
   expert_emoji?: string | null;
   expert_name?: string | null;
 }
+export interface AppTemplate {
+  key: string;
+  name: string;
+  emoji: string;
+  description: string;
+  howItWorks: string;
+  suggestions: string[];
+}
 export interface ExpertSummary {
   id: string;
   name: string;
@@ -247,6 +255,9 @@ export const api = {
   conversations: () => req<ConvSummary[]>("GET", "/api/conversations"),
   createConversation: (kind: "chat" | "build", expertId?: string) => req<ConvSummary>("POST", "/api/conversations", { kind, expertId }),
   conversation: (id: string) => req<Conversation>("GET", `/api/conversations/${id}`),
+  appTemplates: () => req<AppTemplate[]>("GET", "/api/app-templates"),
+  useAppTemplate: (id: string, template: string) =>
+    req<{ title: string; artifactHtml: string; artifactVersion: number; message: Message }>("POST", `/api/conversations/${id}/template`, { template }),
   rename: (id: string, title: string) => req("PATCH", `/api/conversations/${id}`, { title }),
   remove: (id: string) => req("DELETE", `/api/conversations/${id}`),
   estimate: (conversationId: string, content: string, model: string, attachmentIds: string[] = []) =>

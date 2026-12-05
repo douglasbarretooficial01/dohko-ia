@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, ApiError, fmt, sendMessage, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
+import { api, ApiError, fmt, sendMessage, type AppTemplate, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
 import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
 import { ModelPicker } from "./ModelPicker";
@@ -59,6 +59,8 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
   const [published, setPublished] = useState<Published | null>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [templates, setTemplates] = useState<AppTemplate[]>([]);
+  const [applying, setApplying] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -74,6 +76,31 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
     });
     return () => abortRef.current?.abort();
   }, [convId]);
+
+  // modelos prontos aparecem só num app ainda vazio
+  const emptyBuild = conv?.kind === "build" && version === 0 && messages.length === 0;
+  useEffect(() => {
+    if (emptyBuild && templates.length === 0) api.appTemplates().then(setTemplates).catch(() => {});
+  }, [emptyBuild, templates.length]);
+
+  const applyTemplate = async (t: AppTemplate) => {
+    if (applying || busy) return;
+    setApplying(t.key);
+    setNotice(null);
+    try {
+      const r = await api.useAppTemplate(convId, t.key);
+      setHtml(r.artifactHtml);
+      setVersion(r.artifactVersion);
+      setMessages([r.message]);
+      setConv((c) => (c ? { ...c, title: r.title } : c));
+      onTitle(r.title);
+      onActivity();
+    } catch (e) {
+      setNotice({ kind: "error", text: e instanceof ApiError && e.code === "APP_JA_TEM_VERSAO" ? "Este app já tem uma versão. Crie um app novo para usar um modelo." : "Não foi possível usar o modelo agora. Tente de novo." });
+    } finally {
+      setApplying(null);
+    }
+  };
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -239,6 +266,24 @@ export function Workspace({ convId, models, onBalance, onTitle, onActivity, onNe
             {conv.expert && <div className="expert-hero">{conv.expert.emoji}</div>}
             <h3>{isBuild ? "Descreva o app que você quer criar" : conv.expert ? `${conv.expert.name}: como posso ajudar?` : "Como posso ajudar?"}</h3>
             {conv.expert?.description && <p className="muted">{conv.expert.description}</p>}
+            {isBuild && templates.length > 0 && (
+              <div className="templates">
+                <div className="templates-head">
+                  <strong>Comece por um modelo pronto</strong>
+                  <span className="muted small">Já funciona com dados salvos, Pix e WhatsApp. Não gasta créditos.</span>
+                </div>
+                <div className="template-grid">
+                  {templates.map((t) => (
+                    <button key={t.key} className="template-card" onClick={() => applyTemplate(t)} disabled={!!applying || busy}>
+                      <span className="template-emoji">{t.emoji}</span>
+                      <strong>{applying === t.key ? "Criando…" : t.name}</strong>
+                      <span className="muted small">{t.description}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {isBuild && templates.length > 0 && <div className="muted small templates-or">ou descreva do seu jeito:</div>}
             <div className="suggestions">
               {!conv.expert && suggestions.map((s) => (
                 <button key={s} className="suggestion" onClick={() => send(s)}>{s}</button>
