@@ -48,6 +48,8 @@ src/
   jobs.ts              expiração de créditos e reservas órfãs (15 min)
 migrations/            SQL numerado, aplicado ao subir (com pg_advisory_lock)
 web/                   React + Vite, sem framework de CSS (web/src/styles.css); layout e navegação padrão em web/src/ui (Dohko UI, ver docs/DOHKO-UI.md)
+web/src/install/       app instalável (PWA): botão "Instalar app" e passo a passo Windows/Mac/celular; manifest, ícones e sw.js em web/public
+                       (o sw.js NÃO guarda /api, /p/ nem /apps/: só mostra offline.html sem internet)
 test/                  vitest; fixtures em test/fixtures
 ```
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError, type Me } from "../api";
+import { InstallButton } from "../install/InstallApp";
 
 const MESSAGES: Record<string, string> = {
   EMAIL_JA_CADASTRADO: "Este e-mail já tem conta. Entre com sua senha.",
@@ -103,6 +104,9 @@ export function Auth({ onAuth, invite, resetToken, ssoError }: { onAuth: (me: Me
           <li>Descreva um app e veja ele funcionando em segundos</li>
           <li>Preço em reais e custo mostrado antes de cada pedido</li>
         </ul>
+        <div className="auth-install">
+          <InstallButton className="btn ghost" label="⬇️ Instalar a Dohko IA no computador" />
+        </div>
       </div>
       {mode === "forgot" || mode === "reset" ? (
         <form className="auth-card" onSubmit={submit}>

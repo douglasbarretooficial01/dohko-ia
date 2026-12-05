@@ -15,6 +15,8 @@ describe("front estático", () => {
   mkdirSync(join(web, "assets"));
   writeFileSync(join(web, "index.html"), "<!doctype html><title>Dohko IA</title>");
   writeFileSync(join(web, "assets", "index-abc123.js"), "console.log(1)");
+  writeFileSync(join(web, "sw.js"), "self.addEventListener('fetch', () => {})");
+  writeFileSync(join(web, "manifest.webmanifest"), JSON.stringify({ name: "Dohko IA" }));
   const app = buildApp({
     pool: { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as Pool, // o front estático não toca no banco
     engine: new CreditEngine(new InMemoryRepo()),
@@ -39,5 +41,16 @@ describe("front estático", () => {
       expect(r.body).toContain("Dohko IA");
       expect(r.headers["cache-control"]).toBe("no-cache");
     }
+  });
+
+  it("app instalável: service worker e manifest sempre conferidos, com os cabeçalhos certos", async () => {
+    const sw = await app.inject({ method: "GET", url: "/sw.js" });
+    expect(sw.statusCode).toBe(200);
+    expect(sw.headers["cache-control"]).toBe("no-cache");
+    expect(sw.headers["service-worker-allowed"]).toBe("/");
+    const mf = await app.inject({ method: "GET", url: "/manifest.webmanifest" });
+    expect(mf.statusCode).toBe(200);
+    expect(mf.headers["cache-control"]).toBe("no-cache");
+    expect(mf.headers["content-type"]).toContain("application/manifest+json");
   });
 });

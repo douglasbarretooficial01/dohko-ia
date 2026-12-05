@@ -419,3 +419,17 @@ a { color: var(--gold-text); }
 .notice.warn { background: #f5b30114; border: 1px solid #f5b30155; color: var(--gold); border-radius: 8px; padding: 8px 10px; }
 .auth.single { grid-template-columns: 1fr; }
 .form-ok{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:#e9f6ec;color:#216e39;font-size:14px}
+
+/* Instalar a Dohko IA como app (Windows, Mac, celular) */
+.side-links .install-link:nth-child(odd):last-child { grid-column: span 2; }
+.auth-install { margin-top: 18px; }
+.install-modal { max-width: 520px; display: grid; gap: 12px; color: var(--text); text-align: left; }
+.install-head { display: flex; gap: 14px; align-items: center; }
+.install-head img { border-radius: 14px; flex: none; }
+.install-head h2 { margin: 0 0 4px; }
+.install-head p { margin: 0; }
+.install-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.install-tab { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.install-tab.active { background: var(--gold-text); border-color: var(--gold-text); color: #fff; }
+.install-guide-title { margin: 4px 0 0; font-size: 16px; display: flex; gap: 8px; align-items: center; }
+.install-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
