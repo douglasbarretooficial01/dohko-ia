@@ -11,7 +11,7 @@ import { InsufficientCreditsError } from "../credits/engine.js";
 import { ceil2, creditsFor, realCostBRL } from "../credits/pricing.js";
 import type { ModelCatalog } from "../llm/models.js";
 import { appDataOwnerRoutes, previewApi } from "./appdata.js";
-import { BUILDER_SYSTEM, CHAT_SYSTEM, extractHtml, stripHtmlBlock } from "../llm/prompts.js";
+import { autofixRequest, autofixUserNote, BUILDER_SYSTEM, CHAT_SYSTEM, extractHtml, stripHtmlBlock } from "../llm/prompts.js";
 import { approxInputTokens, approxTokens, type ChatMsg, type ContentPart, type LLMProvider } from "../llm/provider.js";
 import { CONFIG } from "../credits/config.js";
 import { isBusinessPlan } from "../credits/plans.js";
@@ -75,6 +75,9 @@ const LIMITS = {
 };
 
 type Kind = "chat" | "build";
+
+/** Correções automáticas grátis por workspace a cada 24 h (protege a margem contra uso abusivo). */
+export const AUTOFIX_DAILY_LIMIT = 30;
 
 /** Busca na web no chat: "auto" (a Dohko decide pela pergunta), "on" ou "off". */
 const WEB_SEARCH_MODE = z.enum(["auto", "on", "off"]).default("auto");
@@ -422,6 +425,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       title: c.title,
       artifactHtml: c.artifact_html,
       artifactVersion: c.artifact_version,
+      // a versão atual já passou pela correção automática (ou veio dela): a prévia não pede de novo
+      autofixUsed: (c.autofix_attempted_version ?? 0) >= c.artifact_version || c.autofix_made_version === c.artifact_version,
       dataApi: c.kind === "build" ? previewApi(d.sessionSecret, c.id) : null,
       published: c.published_slug ? { slug: c.published_slug, version: c.published_version, at: c.published_at } : null,
       expert: c.expert_id ? (await pool.query("select id, name, emoji, description from experts where id = $1", [c.expert_id])).rows[0] ?? null : null,
@@ -708,6 +713,131 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       });
     } catch (e) {
       req.log.error(e, "falha ao fechar a cobrança");
+      send("error", { error: "ERRO_INTERNO" });
+    }
+    res.end();
+  });
+
+  // ---------- Correção automática grátis (erro na prévia do app) ----------
+  // A prévia avisa que o app quebrou; a Dohko conserta sem cobrar créditos. Uma tentativa por versão,
+  // nunca em cima de uma versão que já veio de correção automática, e no máximo AUTOFIX_DAILY_LIMIT por dia.
+  // O custo real fica no painel de margem (action_usage com credits = 0 e task_type "autofix:<modelo>").
+
+  app.post("/api/conversations/:id/autofix", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z
+      .object({
+        version: z.number().int().positive(),
+        errors: z
+          .array(z.object({ message: z.string().trim().min(1).transform((m) => m.slice(0, 500)), line: z.number().int().nonnegative().nullish() }))
+          .min(1)
+          .transform((list) => list.slice(0, 5)),
+      })
+      .parse(req.body);
+    const { wid, uid } = req.session!;
+    const conv = await loadConv(req, id);
+    if (conv.kind !== "build") throw err(400, "NAO_E_APP");
+
+    const today = await pool.query(
+      "select count(*)::int as n from action_usage where workspace_id = $1 and task_type like 'autofix:%' and created_at > now() - interval '24 hours'",
+      [wid],
+    );
+    if (today.rows[0].n >= AUTOFIX_DAILY_LIMIT) throw err(429, "LIMITE_DE_CORRECOES");
+
+    // reserva a tentativa desta versão (atômico: dois avisos ao mesmo tempo não geram duas correções)
+    const claim = await pool.query(
+      `update conversations set autofix_attempted_version = artifact_version
+       where id = $1 and artifact_version = $2 and artifact_html is not null
+         and coalesce(autofix_attempted_version, 0) < artifact_version
+         and coalesce(autofix_made_version, 0) <> artifact_version
+       returning artifact_html`,
+      [id, b.version],
+    );
+    if (!claim.rowCount) throw err(409, "CORRECAO_JA_FEITA");
+
+    const ws = await pool.query("select plan_id from workspaces where id = $1", [wid]);
+    const business = isBusinessPlan(ws.rows[0]?.plan_id);
+    const model = catalog.get(catalog.tierDefault.build)!;
+    const messages: ChatMsg[] = [
+      { role: "system", content: BUILDER_SYSTEM(claim.rows[0].artifact_html) },
+      { role: "user", content: autofixRequest(b.errors) },
+    ];
+    await pool.query("insert into messages (id, conversation_id, role, content) values ($1,$2,'user',$3)", [`msg_${randomUUID()}`, id, autofixUserNote(b.errors)]);
+
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    const send = (event: string, data: unknown) => {
+      if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    const abort = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) abort.abort();
+    });
+    send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: "correção automática grátis", expected: 0, privacy: business });
+
+    let output = "";
+    let usage: { inputTokens: number; outputTokens: number; costUSD?: number } | null = null;
+    let failure: unknown = null;
+    try {
+      usage = await d.provider.stream(
+        { model: model.providerModel, messages, maxTokens: LIMITS.build.maxTokens, signal: abort.signal, privacy: business },
+        (t) => {
+          output += t;
+          send("delta", { t });
+        },
+      );
+    } catch (e) {
+      failure = e;
+    }
+
+    try {
+      if (!output) {
+        if (failure) {
+          req.log.error(failure, "falha no provedor (correção automática)");
+          send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message: "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
+        }
+        return res.end();
+      }
+      const u = usage ?? { inputTokens: approxInputTokens(messages), outputTokens: approxTokens(output) };
+      const usageEvent = { mode: "build" as const, calls: [{ model: model.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }] };
+
+      // resposta cortada no meio não vira versão nova (o app ficaria pela metade)
+      const html = failure ? null : extractHtml(output);
+      let artifactVersion: number | null = null;
+      if (html) {
+        const r = await pool.query(
+          `update conversations set artifact_html = $2, artifact_version = artifact_version + 1, autofix_made_version = artifact_version + 1
+           where id = $1 and artifact_version = $3 returning artifact_version`,
+          [id, html, b.version],
+        );
+        artifactVersion = r.rows[0]?.artifact_version ?? null;
+      }
+      const stored = stripHtmlBlock(output, artifactVersion);
+      const msgId = `msg_${randomUUID()}`;
+      await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,0)", [msgId, id, stored, model.id]);
+      await pool.query("update conversations set updated_at = now() where id = $1", [id]);
+      await pool.query(
+        `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+         values ($1,$2,'build',$3,$4,$5,0,$6,0,0,$7)`,
+        [`act_${randomUUID()}`, wid, `autofix:${model.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), uid],
+      );
+      send("done", {
+        messageId: msgId,
+        content: stored,
+        credits: 0,
+        artifactVersion,
+        artifactHtml: artifactVersion ? html : null,
+        partial: !!failure,
+        balance: await engine.balance(wid),
+      });
+    } catch (e) {
+      req.log.error(e, "falha ao salvar a correção automática");
       send("error", { error: "ERRO_INTERNO" });
     }
     res.end();

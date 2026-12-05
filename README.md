@@ -4,6 +4,7 @@ A IA de trabalho da Dohko Technology:
 
 - **Chat multimodelo**: GPT, Claude e Gemini num só lugar. O **Dohko One** escolhe o modelo certo para cada pedido (rápido e barato para o simples, forte para análise e código).
 - **Construtor de apps**: a pessoa descreve um app e recebe um app web funcionando, com prévia ao vivo (computador e celular), versões, código e download.
+- **Correção automática grátis**: se o app quebra na prévia (erro de JavaScript), a Dohko percebe e conserta sozinha, sem cobrar créditos (uma tentativa por versão).
 - **Publicar com um clique**: o app ganha um link público (`/p/nome-do-app`) que qualquer pessoa abre. Editar o app não muda o que está no ar até você clicar em "Atualizar".
 - **Anexos no chat**: PDF, Word (.docx), Excel (.xlsx), CSV, TXT, Markdown, JSON e imagens (PNG, JPG, WebP). Arraste para o chat, cole uma imagem ou use o 📎.
 - **Especialistas**: assistentes com instruções, modelo padrão e base de conhecimento (até 20 documentos) da empresa. Há modelos prontos (copywriter, analista financeiro, atendimento, social media). Toda a equipe usa.

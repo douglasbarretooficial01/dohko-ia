@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type Published } from "../api";
+import { api, type PreviewError, type Published } from "../api";
 import { Segmented } from "../ui/Segmented";
 import { AppDataPanel } from "./AppDataPanel";
 
+/**
+ * Vigia de erros da prévia: avisa a Dohko (postMessage) quando o JavaScript do app quebra, para a correção automática.
+ * Ignora "Script error." (erro de biblioteca de outro site, sem detalhe para consertar) e imagens que não carregaram.
+ * O link publicado (/p/…) não leva este script; no arquivo baixado ele não faz nada (não há Dohko para ouvir).
+ */
+const ERROR_WATCH = `<script>(function(){var n=0,q=[],t;function rep(m,l){m=String(m||"");if(!m||/^Script error\\.?$/i.test(m)||n>=5)return;n++;q.push({message:m.slice(0,500),line:l||null});clearTimeout(t);t=setTimeout(function(){parent.postMessage({dohkoPreviewErrors:q.splice(0)},"*")},1200)}addEventListener("error",function(e){var el=e.target;if(el&&el!==window){if(el.tagName==="SCRIPT"&&el.src)rep("Não foi possível carregar o script "+el.src);return}rep(e.message,e.lineno)},true);addEventListener("unhandledrejection",function(e){var r=e.reason;rep(r&&r.message?r.message:r)})})();</script>`;
+
 /** Liga o app ao cofre de dados de teste (mesma ideia do link publicado, que usa o cofre "publicado"). */
 function withSdk(html: string, dataApi: string | null) {
-  if (!dataApi) return html;
-  const cfg = JSON.stringify({ api: location.origin + dataApi, mode: "test" }).replace(/</g, "\\u003c");
-  const tags = `<script>window.__DOHKO=${cfg};</script><script src="${location.origin}/sdk.js"></script>`;
+  const cfg = dataApi ? JSON.stringify({ api: location.origin + dataApi, mode: "test" }).replace(/</g, "\\u003c") : null;
+  const tags = ERROR_WATCH + (cfg ? `<script>window.__DOHKO=${cfg};</script><script src="${location.origin}/sdk.js"></script>` : "");
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tags);
   return tags + html;
 }
@@ -23,9 +29,13 @@ interface Props {
   building: boolean;
   published: Published | null;
   onPublished: (p: Published | null) => void;
+  /** o app da prévia quebrou (erro de JavaScript): a Dohko tenta consertar de graça */
+  onPreviewErrors?: (version: number, errors: PreviewError[]) => void;
+  /** correção automática em andamento */
+  fixing?: boolean;
 }
 
-export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished }: Props) {
+export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished, onPreviewErrors, fixing }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [tab, setTab] = useState<"preview" | "code" | "data">("preview");
   // mesma string entre renders: o iframe só recarrega quando o app muda de versão
@@ -34,6 +44,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
   const [pubBusy, setPubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const pubRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const link = published ? `${location.origin}/p/${published.slug}` : "";
 
   useEffect(() => {
@@ -41,6 +52,24 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
+
+  // erros que o vigia da prévia manda; só aceita mensagens do próprio iframe desta prévia
+  const errorsRef = useRef(onPreviewErrors);
+  errorsRef.current = onPreviewErrors;
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (!frameRef.current || e.source !== frameRef.current.contentWindow) return;
+      const list = (e.data as { dohkoPreviewErrors?: unknown })?.dohkoPreviewErrors;
+      if (!Array.isArray(list) || !list.length) return;
+      const errors = list
+        .filter((x): x is PreviewError => !!x && typeof x.message === "string" && !!x.message.trim())
+        .map((x) => ({ message: x.message.slice(0, 500), line: typeof x.line === "number" ? x.line : null }))
+        .slice(0, 5);
+      if (errors.length) errorsRef.current?.(version, errors);
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [version]);
 
   const publish = async () => {
     setPubBusy(true);
@@ -102,7 +131,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
           ]}
         />
         {version > 0 && <span className="tag">versão {version}</span>}
-        {building && <span className="building small">construindo…</span>}
+        {fixing ? <span className="building small">🔧 consertando um erro (grátis)…</span> : building && <span className="building small">construindo…</span>}
         <div className="spacer" />
         <Segmented
           className="device-seg"
@@ -153,7 +182,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
         {html && (
           <div className={`frame-wrap ${device}`} hidden={tab !== "preview"}>
             {/* sandbox: o app gerado roda isolado, sem acesso à sessão da Dohko */}
-            <iframe title="Prévia do app" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcDoc={html} />
+            <iframe ref={frameRef} title="Prévia do app" sandbox="allow-scripts allow-forms allow-popups allow-modals" srcDoc={html} />
           </div>
         )}
       </div>
