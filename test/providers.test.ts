@@ -334,6 +334,23 @@ describe("RoutedProvider: fornecedor travado não deixa o chat pensando para sem
   });
 });
 
+describe("CHAT_VENDORS: chat só com os fornecedores escolhidos", () => {
+  it("anthropic: o catálogo do chat fica só com Claude, as imagens continuam", () => {
+    const s = setupProviders({ anthropicKey: "a", geminiKey: "g", chatVendors: ["anthropic"] }, DEFAULT_MODELS, DEFAULT_IMAGE_MODELS);
+    expect(s.models.length).toBeGreaterThan(0);
+    expect(s.models.every((m) => m.providerModel.startsWith("anthropic/"))).toBe(true);
+    expect(s.imageModels.some((m) => m.providerModel.startsWith("google/"))).toBe(true);
+    // o nível intermediário cai num Claude
+    const tiers = resolveTierDefaults(s.models, TIER_DEFAULT);
+    expect(s.models.find((m) => m.id === tiers.balanced)?.providerModel).toMatch(/^anthropic\//);
+  });
+
+  it("vazio: todos os fornecedores com chave", () => {
+    const s = setupProviders({ anthropicKey: "a", geminiKey: "g", chatVendors: [] }, DEFAULT_MODELS, DEFAULT_IMAGE_MODELS);
+    expect(s.models.some((m) => m.providerModel.startsWith("google/"))).toBe(true);
+  });
+});
+
 describe("OpenAI direto", () => {
   it("converte mensagens para a API Responses", () => {
     const r = toOpenAIResponses(convo);

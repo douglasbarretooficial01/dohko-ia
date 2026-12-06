@@ -38,6 +38,14 @@ const schema = z.object({
   ADMIN_EMAILS: z.string().default(""),
   /** Opcional: catálogo de modelos em JSON (sobrescreve o padrão de src/llm/models.ts). */
   DOHKO_MODELS: z.string().default(""),
+  /**
+   * Opcional: só estes fornecedores respondem no chat e no construtor, separados por vírgula
+   * (anthropic, openai, google). Vazio = todos os que têm chave. Não afeta a geração de imagens.
+   */
+  CHAT_VENDORS: z
+    .string()
+    .default("")
+    .transform((v) => v.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)),
   /** Opcional: modelos de geração de imagem em JSON (sobrescreve o padrão de src/llm/images.ts). */
   DOHKO_IMAGE_MODELS: z.string().default(""),
   /** Opcional: ID interno do modelo de imagem usado no automático (padrão: gpt-image). */
