@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type AppData } from "../api";
+import { Icon } from "../dohko/Icon";
 
 interface Props {
   convId: string;
@@ -81,7 +82,7 @@ export function AppDataPanel({ convId, published }: Props) {
         <div className="muted center">Carregando…</div>
       ) : !data.collections.length ? (
         <div className="appdata-empty muted">
-          <div className="preview-glyph">📋</div>
+          <div className="preview-glyph"><Icon name="clipboard" size="xl" /></div>
           <strong>Nenhum dado {env === "test" ? "de teste" : "recebido"} ainda</strong>
           <p>
             Quando alguém preencher um formulário, fizer um pedido ou agendar pelo app, aparece aqui.
@@ -94,7 +95,7 @@ export function AppDataPanel({ convId, published }: Props) {
           <div className="appdata-cols">
             {data.collections.map((c) => (
               <button key={c.name} className={`chip ${c.name === current ? "on" : ""}`} onClick={() => setCollection(c.name)}>
-                {c.name.replace(/^publico_/, "🌐 ").replace(/_/g, " ")} <span className="muted">{c.count}</span>
+                {c.name.startsWith("publico_") && <Icon name="globe" size="sm" label="Lista pública" />}{c.name.replace(/^publico_/, "").replace(/_/g, " ")} <span className="muted">{c.count}</span>
               </button>
             ))}
           </div>
@@ -118,7 +119,7 @@ export function AppDataPanel({ convId, published }: Props) {
               </tbody>
             </table>
           </div>
-          {current?.startsWith("publico_") && <p className="muted small">🌐 Lista pública: o app pode mostrar estes dados para qualquer visitante.</p>}
+          {current?.startsWith("publico_") && <p className="muted small working"><Icon name="globe" size="sm" /> Lista pública: o app pode mostrar estes dados para qualquer visitante.</p>}
         </>
       )}
     </div>

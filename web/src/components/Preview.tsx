@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type PreviewError, type Published } from "../api";
 import { Segmented } from "../ui/Segmented";
 import { AppDataPanel } from "./AppDataPanel";
+import { Icon } from "../dohko/Icon";
 
 /**
  * Vigia de erros da prévia: avisa a Dohko (postMessage) quando o JavaScript do app quebra, para a correção automática.
@@ -131,7 +132,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
           ]}
         />
         {version > 0 && <span className="tag">versão {version}</span>}
-        {fixing ? <span className="building small">🔧 consertando um erro (grátis)…</span> : building && <span className="building small">construindo…</span>}
+        {fixing ? <span className="building small"><Icon name="wrench" size="sm" /> consertando um erro (grátis)…</span> : building && <span className="building small"><Icon name="clock" size="sm" /> construindo…</span>}
         <div className="spacer" />
         <Segmented
           className="device-seg"
@@ -139,11 +140,11 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
           value={device}
           onChange={setDevice}
           items={[
-            { id: "desktop", label: "🖥", title: "Computador" },
-            { id: "mobile", label: "📱", title: "Celular" },
+            { id: "desktop", label: <Icon name="monitor" label="Computador" />, title: "Computador" },
+            { id: "mobile", label: <Icon name="smartphone" label="Celular" />, title: "Celular" },
           ]}
         />
-        <button className="btn ghost sm" disabled={!html} onClick={openTab}>Abrir ↗</button>
+        <button className="btn ghost sm" disabled={!html} onClick={openTab}><Icon name="external" size="sm" /> Abrir</button>
         <button className="btn ghost sm" disabled={!html} onClick={download}>Baixar</button>
         <div className="pub" ref={pubRef}>
           <button className={`btn sm ${published ? "ghost live" : "gold"}`} disabled={!html || pubBusy} onClick={() => (published ? setPubOpen(!pubOpen) : publish())}>
@@ -155,10 +156,10 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
               <span className="muted small">Qualquer pessoa com o link pode usar.</span>
               <div className="pub-link">
                 <input readOnly value={link} onFocus={(e) => e.target.select()} />
-                <button className="btn primary sm" onClick={copy}>{copied ? "Copiado ✓" : "Copiar"}</button>
+                <button className="btn primary sm" onClick={copy}>{copied ? <><Icon name="check" size="sm" /> Copiado</> : "Copiar"}</button>
               </div>
               <div className="pub-actions">
-                <a className="btn ghost sm" href={link} target="_blank" rel="noopener">Abrir ↗</a>
+                <a className="btn ghost sm" href={link} target="_blank" rel="noopener"><Icon name="external" size="sm" /> Abrir</a>
                 {version > published.version && (
                   <button className="btn gold sm" disabled={pubBusy} onClick={publish}>Atualizar para a versão {version}</button>
                 )}
@@ -173,7 +174,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
         {tab === "data" && active && <AppDataPanel convId={convId} published={!!published} />}
         {tab !== "data" && !html && (
           <div className="preview-empty muted">
-            <div className="preview-glyph">⚡</div>
+            <div className="preview-glyph"><Icon name="zap" size="xl" /></div>
             {building ? "Construindo a primeira versão do seu app…" : "A prévia do seu app aparece aqui."}
           </div>
         )}

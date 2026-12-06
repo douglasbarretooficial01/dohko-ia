@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, fmt, type AuditEntry, type Me, type SsoSettings, type TeamData } from "../api";
 import { AddPeople, inviteMessage } from "./AddPeople";
+import { Icon } from "../dohko/Icon";
 
 const ACTIONS: Record<string, string> = {
   "invite.create": "gerou um convite",
@@ -111,7 +112,7 @@ export function TeamModal({ me, onClose }: { me: Me; onClose: () => void }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal team-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-x" onClick={onClose} aria-label="Fechar">×</button>
+        <button className="modal-x" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size="md" /></button>
         <h2>Equipe · {me.workspace.name}</h2>
         <p className="muted">Todos usam os mesmos créditos e especialistas. As conversas de cada pessoa continuam privadas.</p>
 
@@ -135,7 +136,7 @@ export function TeamModal({ me, onClose }: { me: Me; onClose: () => void }) {
                 {link ? (
                   <div className="pub-link">
                     <input readOnly value={link} onFocus={(e) => e.target.select()} />
-                    <button className="btn primary sm" onClick={copy}>{copied ? "Copiado ✓" : "Copiar"}</button>
+                    <button className="btn primary sm" onClick={copy}>{copied ? <><Icon name="check" size="sm" /> Copiado</> : "Copiar"}</button>
                   </div>
                 ) : (
                   <button className="btn gold" onClick={invite}>Gerar link de convite</button>

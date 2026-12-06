@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, brl, fmt, type Me, type Plan } from "../api";
+import { Icon } from "../dohko/Icon";
 
 const ERRORS: Record<string, string> = {
   STRIPE_NAO_CONFIGURADO: "Os pagamentos ainda não foram configurados neste servidor (falta a chave do Stripe).",
@@ -54,7 +55,7 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal plans-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-x" onClick={onClose} aria-label="Fechar">×</button>
+        <button className="modal-x" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size="md" /></button>
         <h2>Planos Dohko IA</h2>
         <p className="muted">Preço em reais, cancele quando quiser. Todos os planos mantêm os créditos grátis diários.</p>
         {!isOwner && (
@@ -77,10 +78,10 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
             <h3>Grátis</h3>
             <div className="price">R$ 0<span className="muted small">/mês</span></div>
             <ul className="plan-feats">
-              <li>5 créditos por dia para criar apps</li>
-              <li>3 créditos por dia para o chat</li>
-              <li>Todos os modelos e o Dohko One</li>
-              <li>Especialistas e equipe</li>
+              <li><Icon name="check" size="sm" />5 créditos por dia para criar apps</li>
+              <li><Icon name="check" size="sm" />3 créditos por dia para o chat</li>
+              <li><Icon name="check" size="sm" />Todos os modelos e o Dohko One</li>
+              <li><Icon name="check" size="sm" />Especialistas e equipe</li>
             </ul>
             <button className="btn ghost block" disabled>{me.workspace.planId === "free" ? "Plano atual" : "Incluído"}</button>
           </div>
@@ -111,18 +112,18 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
                     <ul className="plan-feats">
                       {line === "pro" ? (
                         <>
-                          <li>Tudo do Grátis, mais os créditos do plano</li>
-                          <li>Créditos acumulam por 2 meses</li>
-                          <li>Recarga avulsa quando precisar</li>
-                          <li>Troque de degrau quando quiser</li>
+                          <li><Icon name="check" size="sm" />Tudo do Grátis, mais os créditos do plano</li>
+                          <li><Icon name="check" size="sm" />Créditos acumulam por 2 meses</li>
+                          <li><Icon name="check" size="sm" />Recarga avulsa quando precisar</li>
+                          <li><Icon name="check" size="sm" />Troque de degrau quando quiser</li>
                         </>
                       ) : (
                         <>
-                          <li>Tudo do Pro</li>
-                          <li>🔒 Privacidade reforçada: só provedores de IA que não guardam nem treinam com seus dados</li>
-                          <li>Login corporativo com Google Workspace ou Microsoft 365</li>
-                          <li>Limite de créditos por pessoa</li>
-                          <li>Histórico de auditoria da equipe</li>
+                          <li><Icon name="check" size="sm" />Tudo do Pro</li>
+                          <li><Icon name="check" size="sm" />Privacidade reforçada: só provedores de IA que não guardam nem treinam com seus dados</li>
+                          <li><Icon name="check" size="sm" />Login corporativo com Google Workspace ou Microsoft 365</li>
+                          <li><Icon name="check" size="sm" />Limite de créditos por pessoa</li>
+                          <li><Icon name="check" size="sm" />Histórico de auditoria da equipe</li>
                         </>
                       )}
                     </ul>

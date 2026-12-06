@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, brl, fmt, type AdminStats } from "../api";
+import { Icon } from "../dohko/Icon";
 
 const pct = (n: number | null) => (n == null ? "—" : `${(n * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const num = (n: number) => n.toLocaleString("pt-BR");
@@ -23,13 +24,13 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="admin">
       <header className="chat-head">
-        <h2 className="chat-title">📊 Painel da Dohko IA</h2>
+        <h2 className="chat-title"><Icon name="dashboard" /> Painel da Dohko IA</h2>
         <div className="seg">
           {[7, 30, 90].map((d) => (
             <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d} dias</button>
           ))}
         </div>
-        <button className="link" onClick={onClose}>Fechar ×</button>
+        <button className="link" onClick={onClose}><Icon name="x" size="sm" /> Fechar</button>
       </header>
       {error && <div className="notice error"><span>{error}</span></div>}
       {!s ? (
@@ -38,11 +39,11 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
         <div className="admin-body">
           {status && (
             <section className={`admin-card status-card ${status.readyToSell ? "ready" : ""}`}>
-              <h3>{status.readyToSell ? "✅ Pronto para vender" : "⚙️ Status da configuração: falta pouco para vender"}</h3>
+              <h3>{status.readyToSell ? <><Icon name="check-circle" className="dk-text-ok" /> Pronto para vender</> : <><Icon name="settings" /> Status da configuração: falta pouco para vender</>}</h3>
               <div className="status-list">
                 {status.items.map((i) => (
                   <div key={i.key} className={`status-row ${i.ok ? "ok" : i.required ? "missing" : "optional"}`}>
-                    <span className="status-icon">{i.ok ? "✓" : i.required ? "✗" : "○"}</span>
+                    <span className="status-icon"><Icon name={i.ok ? "check-circle" : i.required ? "x-circle" : "circle-dot"} label={i.ok ? "Pronto" : i.required ? "Falta" : "Opcional"} /></span>
                     <div>
                       <strong>{i.label}</strong> {!i.required && !i.ok && <span className="tag">opcional</span>}
                       <div className="muted small">{i.detail}</div>

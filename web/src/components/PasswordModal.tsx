@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
+import { Icon } from "../dohko/Icon";
 
 const MESSAGES: Record<string, string> = {
   SENHA_ATUAL_INCORRETA: "A senha atual não confere. Se não lembra dela, saia e use \"Esqueci minha senha\" na tela de login.",
@@ -34,7 +35,7 @@ export function PasswordModal({ onClose, onDone }: { onClose: () => void; onDone
   return (
     <div className="modal-bg" onClick={onClose}>
       <form className="modal password-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <button type="button" className="modal-x" onClick={onClose} aria-label="Fechar">×</button>
+        <button type="button" className="modal-x" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size="md" /></button>
         <h2>Trocar senha</h2>
         <p className="muted small" style={{ margin: 0 }}>Depois da troca, outros aparelhos conectados à sua conta vão pedir login de novo.</p>
         <label>

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, fmt, type ExpertDetail, type ExpertInput, type ExpertSummary, type ExpertTemplate } from "../api";
 import type { ModelsData } from "../App";
+import { Icon, iconForEmoji } from "../dohko/Icon";
 
 const EMPTY: ExpertInput = { name: "", emoji: "🤖", description: "", instructions: "", model: "auto" };
 const EMOJIS = ["🤖", "📊", "✍️", "💬", "📱", "⚖️", "🧾", "🏥", "🏠", "🛒", "🎓", "🔧"];
+const ICON_NAMES: Record<string, string> = { "🤖": "Assistente", "📊": "Relatórios", "✍️": "Textos", "💬": "Atendimento", "📱": "Redes sociais", "⚖️": "Jurídico", "🧾": "Financeiro", "🏥": "Saúde", "🏠": "Imóveis", "🛒": "Vendas", "🎓": "Ensino", "🔧": "Suporte técnico" };
 
 interface Props {
   models: ModelsData;
@@ -137,7 +139,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal experts-modal" onClick={(e) => e.stopPropagation()}>
-        <button className="modal-x" onClick={onClose} aria-label="Fechar">×</button>
+        <button className="modal-x" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size="md" /></button>
         {!editing ? (
           <>
             <h2>Especialistas</h2>
@@ -147,7 +149,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
                 {list.map((e) => (
                   <div key={e.id} className="expert-card">
                     <div className="expert-top">
-                      <span className="expert-emoji">{e.emoji}</span>
+                      <span className="expert-emoji"><Icon name={iconForEmoji(e.emoji)} size="md" /></span>
                       <div>
                         <strong>{e.name}</strong>
                         <div className="muted small">{e.files} arquivo{e.files === 1 ? "" : "s"} · por {e.created_by_name}</div>
@@ -167,30 +169,35 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
               {templates.map((t) => (
                 <button key={t.key} className="expert-card tpl" onClick={() => startNew(t)}>
                   <div className="expert-top">
-                    <span className="expert-emoji">{t.emoji}</span>
+                    <span className="expert-emoji"><Icon name={iconForEmoji(t.emoji)} size="md" /></span>
                     <strong>{t.name}</strong>
                   </div>
                   <p className="muted small">{t.description}</p>
                 </button>
               ))}
               <button className="expert-card tpl blank" onClick={() => startNew()}>
-                <span className="expert-emoji">＋</span>
+                <span className="expert-emoji"><Icon name="plus" size="md" /></span>
                 <strong>Em branco</strong>
               </button>
             </div>
           </>
         ) : (
           <>
-            <button className="link small" onClick={() => setEditing(null)}>← Voltar</button>
+            <button className="link small" onClick={() => setEditing(null)}><Icon name="chevron-left" size="sm" /> Voltar</button>
             <h2>{editing === "new" ? "Novo especialista" : readOnly ? form.name : "Editar especialista"}</h2>
             <div className="expert-form">
               <div className="row">
-                <label className="emoji-field">
-                  Ícone
-                  <select value={form.emoji} onChange={set("emoji")} disabled={readOnly}>
-                    {[...new Set([form.emoji, ...EMOJIS])].map((e) => <option key={e} value={e}>{e}</option>)}
-                  </select>
-                </label>
+                <div className="emoji-field" role="group" aria-label="Ícone">
+                  <span className="muted small">Ícone</span>
+                  {/* o banco guarda o emoji (dado antigo); a tela mostra o ícone equivalente do kit */}
+                  <div className="icon-pick">
+                    {[...new Set([form.emoji, ...EMOJIS])].map((e) => (
+                      <button key={e} type="button" aria-pressed={form.emoji === e} disabled={readOnly} title={ICON_NAMES[e] ?? "Ícone"} aria-label={ICON_NAMES[e] ?? "Ícone"} onClick={() => { setSaved(null); setForm((f) => ({ ...f, emoji: e })); }}>
+                        <Icon name={iconForEmoji(e)} size="md" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <label className="grow">
                   Nome
                   <input value={form.name} onChange={set("name")} placeholder="Ex.: Atendimento da Clínica" disabled={readOnly} />
@@ -227,7 +234,7 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
                     </span>
                     <div className="spacer" />
                     {!readOnly && (
-                      <button className="btn ghost sm" disabled={busy} onClick={() => fileRef.current?.click()}>＋ Adicionar arquivos</button>
+                      <button className="btn ghost sm" disabled={busy} onClick={() => fileRef.current?.click()}><Icon name="plus" size="sm" /> Adicionar arquivos</button>
                     )}
                     <input ref={fileRef} type="file" multiple hidden accept=".pdf,.docx,.xlsx,.csv,.txt,.md,.json" onChange={(e) => e.target.files && upload(e.target.files)} />
                   </div>
@@ -236,10 +243,10 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
                   {editing.files.length === 0 && <p className="muted small">Adicione catálogos, tabelas de preço, políticas, FAQs, contratos-modelo… O especialista usa esses documentos para responder.</p>}
                   {editing.files.map((f) => (
                     <div key={f.id} className="kfile">
-                      <span>📄 {f.name}</span>
+                      <span><Icon name="file-text" size="sm" /> {f.name}</span>
                       <span className="muted small">{fmt(f.chars, 0)} caracteres{f.truncated ? " · cortado" : ""}</span>
                       {!readOnly && (
-                        <button className="chip-x" onClick={async () => { await api.deleteExpertFile(editing.id, f.id); open(editing.id); reload(); }} aria-label="Remover">×</button>
+                        <button className="chip-x" onClick={async () => { await api.deleteExpertFile(editing.id, f.id); open(editing.id); reload(); }} aria-label="Remover" title="Remover"><Icon name="x" size="sm" /></button>
                       )}
                     </div>
                   ))}
@@ -247,14 +254,14 @@ export function ExpertsModal({ models, initialId, onClose, onChanged, onStart }:
               )}
 
               {error && <div className="form-error">{error}</div>}
-              {saved && <div className="form-ok" role="status">✓ {saved}</div>}
+              {saved && <div className="form-ok" role="status"><Icon name="check-circle" /> {saved}</div>}
               <div className="form-actions">
                 {editing !== "new" && <button className="btn primary" onClick={() => onStart(editing.id)}>Conversar com ele</button>}
                 <div className="spacer" />
                 {editing !== "new" && !readOnly && <button className="link danger" disabled={busy} onClick={remove}>Excluir</button>}
                 {!readOnly && (
                   <button className="btn gold" disabled={busy} onClick={save}>
-                    {busy ? "Salvando…" : editing === "new" ? "Criar especialista" : saved === "Alterações salvas." ? "Salvo ✓" : "Salvar"}
+                    {busy ? "Salvando…" : editing === "new" ? "Criar especialista" : saved === "Alterações salvas." ? <><Icon name="check" size="sm" /> Salvo</> : "Salvar"}
                   </button>
                 )}
               </div>

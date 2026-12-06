@@ -2,6 +2,7 @@ import type { ConvSummary, ExpertSummary, Me } from "../api";
 import { fmt } from "../api";
 import { isPlainClick, routePath } from "../ui/router";
 import { InstallButton } from "../install/InstallApp";
+import { Icon, iconForEmoji } from "../dohko/Icon";
 
 interface Props {
   me: Me;
@@ -44,19 +45,20 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
           onSelect(c.id);
         }}
       >
-        {c.expert_emoji && <span className="conv-emoji" title={c.expert_name ?? ""}>{c.expert_emoji}</span>}
+        {c.expert_emoji ? <span className="conv-emoji" title={c.expert_name ?? ""}><Icon name={iconForEmoji(c.expert_emoji)} /></span> : <span className="conv-emoji"><Icon name={c.kind === "build" ? "zap" : "message"} /></span>}
         <span className="conv-title">{c.title}</span>
         {c.kind === "build" && c.artifact_version > 0 && <span className="tag">v{c.artifact_version}</span>}
       </a>
       <button
         className="conv-del"
         aria-label="Apagar"
+        title="Apagar"
         onClick={(e) => {
           e.stopPropagation();
           onDelete(c.id);
         }}
       >
-        ×
+        <Icon name="trash" size="sm" />
       </button>
     </div>
   );
@@ -68,18 +70,18 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
         <span>Dohko IA</span>
       </div>
       <div className="new-buttons">
-        <button className="btn primary" onClick={() => onNew("chat")}>＋ Novo chat</button>
-        <button className="btn ghost" onClick={() => onNew("build")}>⚡ Novo app</button>
+        <button className="btn primary" onClick={() => onNew("chat")}><Icon name="plus" /> Novo chat</button>
+        <button className="btn ghost" onClick={() => onNew("build")}><Icon name="zap" /> Novo app</button>
       </div>
 
       <div className="conv-list">
         <div className="section section-row">
           <span>Especialistas</span>
-          <button className="link small" onClick={onExperts}>{experts.length ? "gerenciar" : "＋ criar"}</button>
+          <button className="link small" onClick={onExperts}>{experts.length ? "gerenciar" : <><Icon name="plus" size="sm" /> criar</>}</button>
         </div>
         {experts.slice(0, 6).map((e) => (
           <div key={e.id} className="conv" onClick={() => onExpertChat(e.id)} title={`Nova conversa com ${e.name}`}>
-            <span className="conv-emoji">{e.emoji}</span>
+            <span className="conv-emoji"><Icon name={iconForEmoji(e.emoji)} /></span>
             <span className="conv-title">{e.name}</span>
           </div>
         ))}
@@ -98,7 +100,7 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
       </div>
 
       <div className="side-links">
-        <button className="admin-link" onClick={onTeam}>👥 Equipe</button>
+        <button className="admin-link" onClick={onTeam}><Icon name="users" /> Equipe</button>
         {me.isAdmin && (
           <a
             className="admin-link d-link"
@@ -111,7 +113,7 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
               onAdmin();
             }}
           >
-            📊 Painel
+            <Icon name="dashboard" /> Painel
           </a>
         )}
         <InstallButton />
@@ -143,8 +145,8 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
           )}
         </div>
         <div className="user-actions">
-          <button className="link small" onClick={onPassword} title="Trocar a senha">Senha</button>
-          <button className="link small" onClick={onLogout}>Sair</button>
+          <button className="link small" onClick={onPassword} title="Trocar a senha" aria-label="Trocar a senha"><Icon name="key" /></button>
+          <button className="link small" onClick={onLogout} title="Sair" aria-label="Sair"><Icon name="log-out" /></button>
         </div>
       </div>
     </aside>

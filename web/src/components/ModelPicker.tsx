@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ModelsData } from "../App";
+import { Icon } from "../dohko/Icon";
 
 const TIER: Record<string, string> = { fast: "Rápido", balanced: "Equilibrado", deep: "Avançado" };
 
@@ -17,13 +18,13 @@ export function ModelPicker({ models, value, onChange }: { models: ModelsData; v
   return (
     <div className="picker" ref={ref}>
       <button className="picker-btn" onClick={() => setOpen(!open)}>
-        {value === "auto" && <span className="spark">✦</span>}
+        {value === "auto" && <span className="spark"><Icon name="sparkles" size="sm" /></span>}
         {current.label} <span className="muted">▾</span>
       </button>
       {open && (
         <div className="picker-menu">
           <button className={`picker-item ${value === "auto" ? "sel" : ""}`} onClick={() => { onChange("auto"); setOpen(false); }}>
-            <div><span className="spark">✦</span> <strong>{models.auto.label}</strong> <span className="tag gold">Recomendado</span></div>
+            <div><span className="spark"><Icon name="sparkles" size="sm" /></span> <strong>{models.auto.label}</strong> <span className="tag gold">Recomendado</span></div>
             <span className="muted small">{models.auto.description}</span>
           </button>
           <div className="picker-sep" />

@@ -8,6 +8,7 @@ import { KeepMounted } from "./ui/KeepMounted";
 import { lazyWithPreload, whenIdle } from "./ui/lazy";
 import { forgetConversation, prefetchConversation } from "./ui/prefetch";
 import { navigate, parseRoute, routePath, usePathname } from "./ui/router";
+import { Icon } from "./dohko/Icon";
 
 // telas pouco usadas saem do pacote inicial e são pré-carregadas com o navegador ocioso
 const AdminPanel = lazyWithPreload(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
@@ -216,7 +217,7 @@ export function App() {
       />
       <div className="backdrop" onClick={() => setMenuOpen(false)} />
       <main className="main">
-        <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="Abrir menu">☰</button>
+        <button className="menu-btn" onClick={() => setMenuOpen(true)} aria-label="Abrir menu" title="Abrir menu"><Icon name="list" size="md" /></button>
         {/* Dohko UI: cada tela fica montada depois de aberta; trocar só mostra/esconde */}
         <KeepMounted active={route.name === "home"}>
           <Home name={me.user.name} onNew={newConversation} />
@@ -274,7 +275,7 @@ export function App() {
       {teamOpen && <TeamModal me={me} onClose={() => setTeamOpen(false)} />}
       {passwordOpen && <PasswordModal onClose={() => setPasswordOpen(false)} onDone={() => { setPasswordOpen(false); flash("Senha alterada. Outros aparelhos conectados vão pedir login de novo."); }} />}
       </Suspense>
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }
@@ -287,12 +288,12 @@ function Home({ name, onNew }: { name: string; onNew: (k: "chat" | "build") => v
       <p className="muted">Converse com a Dohko IA Online ou descreva um app e veja ele nascer.</p>
       <div className="home-cards">
         <button className="home-card" onClick={() => onNew("chat")}>
-          <span className="home-icon">💬</span>
+          <span className="home-icon"><Icon name="message" size="lg" /></span>
           <strong>Conversar</strong>
           <span className="muted">Os modelos da Dohko IA Online em um só lugar. O Dohko One escolhe o modelo certo para cada pedido.</span>
         </button>
         <button className="home-card" onClick={() => onNew("build")}>
-          <span className="home-icon">⚡</span>
+          <span className="home-icon"><Icon name="zap" size="lg" /></span>
           <strong>Criar um app</strong>
           <span className="muted">Descreva o que precisa e receba um app funcionando, com prévia ao vivo.</span>
         </button>
