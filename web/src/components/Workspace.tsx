@@ -87,6 +87,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   const fixedRef = useRef(new Set<number>());
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** Trava síncrona contra envio duplo (Enter duas vezes antes de `busy` atualizar). */
+  const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
 
@@ -199,7 +201,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
 
   const send = async (text?: string) => {
     const content = (text ?? input).trim();
-    if (!content || busy || !conv || files.some((f) => f.uploading)) return;
+    if (!content || busy || sendingRef.current || !conv || files.some((f) => f.uploading)) return;
+    sendingRef.current = true;
     const sentFiles = files.filter((f): f is UploadedFile => !f.uploading);
     setFiles([]);
     setInput("");
@@ -222,7 +225,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           onMeta: (d) => patch((m) => ({ ...m, modelLabel: d.model.label, reason: d.reason, privacy: d.privacy, webSearch: d.webSearch, image: !!d.image })),
           onDelta: (t) => patch((m) => ({ ...m, content: m.content + t })),
           onDone: (d) => {
-            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, sources: d.sources, attachments: d.attachments, streaming: false }));
+            patch((m) => ({ ...m, id: d.messageId, content: d.content, credits: d.credits, sources: d.sources, attachments: d.attachments, streaming: false, ...(d.modelLabel ? { modelLabel: d.modelLabel } : {}) }));
             onBalance(d.balance);
             if (d.artifactHtml) {
               setHtml(d.artifactHtml);
@@ -269,6 +272,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     } finally {
       patch((m) => ({ ...m, streaming: false }));
       setBusy(false);
+      sendingRef.current = false;
       abortRef.current = null;
       taRef.current?.focus();
     }

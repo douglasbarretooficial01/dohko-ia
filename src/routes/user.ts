@@ -111,6 +111,9 @@ const err = (statusCode: number, message: string) => Object.assign(new Error(mes
 
 export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   const { pool, engine, catalog } = d;
+  /** Modelo do catálogo que de fato respondeu (o pedido pode ter caído num de reserva). */
+  const servedModel = <M extends { id: string }>(u: { servedModel?: string }, requested: M): M | (typeof catalog.models)[number] =>
+    (u.servedModel && catalog.models.find((m) => m.providerModel === u.servedModel)) || requested;
   const imageCatalog = d.imageCatalog ?? new ImageCatalog();
   const requireBusiness = async (wid: string) => {
     const r = await pool.query("select plan_id from workspaces where id = $1", [wid]);
@@ -824,9 +827,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
     const abort = new AbortController();
+    // comentário SSE a cada 15 s enquanto o modelo pensa: proxies e navegadores não derrubam a conexão
+    const ping = setInterval(() => {
+      if (!res.writableEnded) res.write(": ping\n\n");
+    }, 15_000);
     res.on("close", () => {
+      clearInterval(ping);
       if (!res.writableEnded) abort.abort();
     });
+    res.on("finish", () => clearInterval(ping));
 
     if (turn.image) {
       await runImage({ req, res, send, abort, wid, convId: id, prompt: b.content, actionId, business, expected: turn.expected, ...turn.image });
@@ -861,18 +870,23 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     try {
       if (!output) {
         await engine.release(wid, actionId);
-        if (failure) {
-          req.log.error(failure, "falha no provedor");
-          send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message: "O modelo não respondeu. Nenhum crédito foi cobrado." });
-        }
+        // sem texto nenhum, com ou sem erro: a tela precisa saber (senão fica "pensando" sem resposta)
+        if (failure) req.log.error(failure, "falha no provedor");
+        else req.log.warn({ model: model.id }, "provedor terminou sem texto");
+        send("error", {
+          error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO",
+          message: "A Dohko não conseguiu responder agora. Nenhum crédito foi cobrado. Tente enviar de novo.",
+        });
         return res.end();
       }
 
       const u: StreamResult = usage ?? { inputTokens: turn.inputTokens, outputTokens: approxTokens(output) };
+      // o pedido pode ter caído num modelo de reserva (fornecedor fora do ar): cobra e registra o que respondeu
+      const served = servedModel(u, model);
       // busca na web: no OpenRouter o custo já vem em costUSD; na Anthropic entra como custo de ferramenta
       const usageEvent = {
         mode: turn.kind,
-        calls: [{ model: model.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }],
+        calls: [{ model: served.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }],
         toolCostsUSD: u.webSearchCostUSD ?? 0,
       };
       const searches = u.webSearches ?? 0;
@@ -897,7 +911,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         msgId,
         id,
         stored,
-        model.id,
+        served.id,
         settle.charged,
         sources ? JSON.stringify(sources) : null,
       ]);
@@ -910,7 +924,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
           actionId,
           wid,
           turn.kind,
-          `${turn.kind}:${model.id}${turn.web ? ":web" : ""}`,
+          `${turn.kind}:${served.id}${turn.web ? ":web" : ""}`,
           u.inputTokens,
           u.outputTokens,
           searches * (d.provider.webSearchUSD ?? 0),
@@ -929,6 +943,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
         artifactVersion,
         artifactHtml: html,
         partial: !!failure,
+        modelLabel: served.id === model.id ? undefined : served.label,
         balance: await engine.balance(wid),
       });
     } catch (e) {
@@ -996,9 +1011,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
     const abort = new AbortController();
+    // comentário SSE a cada 15 s enquanto o modelo pensa: proxies e navegadores não derrubam a conexão
+    const ping = setInterval(() => {
+      if (!res.writableEnded) res.write(": ping\n\n");
+    }, 15_000);
     res.on("close", () => {
+      clearInterval(ping);
       if (!res.writableEnded) abort.abort();
     });
+    res.on("finish", () => clearInterval(ping));
     send("meta", { model: { id: model.id, label: model.label, vendor: model.vendor }, reason: "correção automática grátis", expected: 0, privacy: business });
 
     let output = "";
@@ -1018,14 +1039,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
     try {
       if (!output) {
-        if (failure) {
-          req.log.error(failure, "falha no provedor (correção automática)");
-          send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message: "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
-        }
+        if (failure) req.log.error(failure, "falha no provedor (correção automática)");
+        send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message: "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
         return res.end();
       }
-      const u = usage ?? { inputTokens: approxInputTokens(messages), outputTokens: approxTokens(output) };
-      const usageEvent = { mode: "build" as const, calls: [{ model: model.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }] };
+      const u: StreamResult = usage ?? { inputTokens: approxInputTokens(messages), outputTokens: approxTokens(output) };
+      const served = servedModel(u, model);
+      const usageEvent = { mode: "build" as const, calls: [{ model: served.id, inputTokens: u.inputTokens, outputTokens: u.outputTokens, costUSD: u.costUSD }] };
 
       // resposta cortada no meio não vira versão nova (o app ficaria pela metade)
       const html = failure ? null : extractHtml(output);
@@ -1040,12 +1060,12 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       }
       const stored = stripHtmlBlock(output, artifactVersion);
       const msgId = `msg_${randomUUID()}`;
-      await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,0)", [msgId, id, stored, model.id]);
+      await pool.query("insert into messages (id, conversation_id, role, content, model, credits) values ($1,$2,'assistant',$3,$4,0)", [msgId, id, stored, served.id]);
       await pool.query("update conversations set updated_at = now() where id = $1", [id]);
       await pool.query(
         `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
          values ($1,$2,'build',$3,$4,$5,0,$6,0,0,$7)`,
-        [`act_${randomUUID()}`, wid, `autofix:${model.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), uid],
+        [`act_${randomUUID()}`, wid, `autofix:${served.id}`, u.inputTokens, u.outputTokens, realCostBRL(usageEvent), uid],
       );
       send("done", {
         messageId: msgId,

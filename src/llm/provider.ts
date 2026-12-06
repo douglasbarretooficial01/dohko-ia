@@ -30,6 +30,8 @@ export interface StreamResult {
   webSearchCostUSD?: number;
   /** Fontes consultadas na web, sem repetição. */
   sources?: WebSource[];
+  /** Modelo que de fato respondeu (ID do OpenRouter), quando o pedido caiu num modelo de reserva. */
+  servedModel?: string;
 }
 
 export interface StreamOptions {
