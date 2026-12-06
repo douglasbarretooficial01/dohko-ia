@@ -32,6 +32,7 @@ const setup = setupProviders(
     geminiKey: env.GEMINI_API_KEY,
     appUrl: env.APP_URL,
     webSearchEngine: env.WEB_SEARCH_ENGINE,
+    chatVendors: env.CHAT_VENDORS,
   },
   env.DOHKO_MODELS ? JSON.parse(env.DOHKO_MODELS) : DEFAULT_MODELS,
   env.DOHKO_IMAGE_MODELS ? JSON.parse(env.DOHKO_IMAGE_MODELS) : DEFAULT_IMAGE_MODELS,

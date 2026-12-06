@@ -224,6 +224,8 @@ export interface ProviderKeys {
   geminiKey?: string;
   appUrl?: string;
   webSearchEngine?: ConstructorParameters<typeof OpenRouterProvider>[3];
+  /** Só estes fornecedores no chat e no construtor (vazio = todos). Imagens não são afetadas. */
+  chatVendors?: string[];
 }
 
 /**
@@ -244,8 +246,9 @@ export function setupProviders(
   if (!openrouter && !Object.keys(direct).length) return { provider: new MockProvider(), models, imageModels };
 
   const routed = new RoutedProvider({ direct, openrouter, models: [...models, ...imageModels], onFallback });
-  const okModels = models.filter((m) => routed.canServe(m.providerModel));
-  if (!okModels.length) throw new Error("NENHUM_MODELO_DISPONIVEL: as chaves configuradas não atendem nenhum modelo do catálogo");
+  const allowed = (m: ModelInfo) => !keys.chatVendors?.length || keys.chatVendors.includes(vendorOf(m.providerModel) ?? "");
+  const okModels = models.filter((m) => allowed(m) && routed.canServe(m.providerModel));
+  if (!okModels.length) throw new Error("NENHUM_MODELO_DISPONIVEL: as chaves configuradas (e CHAT_VENDORS) não atendem nenhum modelo do catálogo");
   routed.setBackups(backupOrder(okModels));
   const okImages = imageModels.filter((m) => routed.canServe(m.providerModel, "image"));
   // nenhuma chave gera imagens (ex.: só a da Anthropic): o menu continua, e o chat explica sem cobrar
