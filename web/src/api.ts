@@ -355,6 +355,8 @@ export interface StreamHandlers {
     artifactVersion: number | null;
     artifactHtml: string | null;
     balance: Balance;
+    /** Nome do modelo que respondeu, quando o pedido caiu num modelo de reserva. */
+    modelLabel?: string;
   }) => void;
   onError: (d: { error: string; message?: string }) => void;
 }
@@ -399,8 +401,19 @@ async function streamPost(url: string, body: unknown, h: StreamHandlers, signal?
   const reader = r.body.getReader();
   const dec = new TextDecoder();
   let buf = "";
+  let finished = false; // recebeu "done" ou "error"
   for (;;) {
-    const { done, value } = await reader.read();
+    // o servidor manda um sinal a cada 15 s; sem nada por 2 min, a conexão morreu
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silent = new Promise<"silent">((res) => {
+      timer = setTimeout(() => res("silent"), STREAM_SILENCE_MS);
+    });
+    const next = await Promise.race([reader.read(), silent]).finally(() => clearTimeout(timer));
+    if (next === "silent") {
+      reader.cancel().catch(() => {});
+      break;
+    }
+    const { done, value } = next;
     if (done) break;
     buf += dec.decode(value, { stream: true });
     let i: number;
@@ -413,11 +426,23 @@ async function streamPost(url: string, body: unknown, h: StreamHandlers, signal?
       const data = JSON.parse(raw);
       if (ev === "meta") h.onMeta(data);
       else if (ev === "delta") h.onDelta(data.t);
-      else if (ev === "done") h.onDone(data);
-      else if (ev === "error") h.onError(data);
+      else if (ev === "done") {
+        finished = true;
+        h.onDone(data);
+      } else if (ev === "error") {
+        finished = true;
+        h.onError(data);
+      }
     }
   }
+  // terminou sem "done" nem "error" (conexão caiu ou servidor travou): avisa em vez de ficar pensando
+  if (!finished && !signal?.aborted) {
+    h.onError({ error: "SEM_RESPOSTA", message: "A resposta foi interrompida antes de terminar. Tente enviar de novo." });
+  }
 }
+
+/** Sem nenhum byte do servidor por este tempo, a conversa é dada como perdida (ele manda sinal a cada 15 s). */
+const STREAM_SILENCE_MS = 120_000;
 
 export const fmt = (n: number, max = 2) => n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: max });
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

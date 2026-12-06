@@ -4,7 +4,7 @@ import { GeminiProvider, OpenAIProvider, openAIImageSize, toGemini, toOpenAIResp
 import { DEFAULT_IMAGE_MODELS, mockImagePng } from "../src/llm/images.js";
 import { DEFAULT_MODELS, resolveTierDefaults, TIER_DEFAULT } from "../src/llm/models.js";
 import { ProviderError, type ImageOptions, type LLMProvider, type StreamOptions } from "../src/llm/provider.js";
-import { directModelId, RoutedProvider, setupProviders, vendorOf } from "../src/llm/routing.js";
+import { backupOrder, directModelId, RoutedProvider, setupProviders, vendorOf } from "../src/llm/routing.js";
 
 const PNG_B64 = mockImagePng("1:1").toString("base64");
 
@@ -240,6 +240,99 @@ const convo: StreamOptions["messages"] = [
   { role: "assistant", content: "Oi!" },
   { role: "user", content: [{ type: "text", text: "veja" }, { type: "image_url", image_url: { url: "data:image/png;base64,QUJD" } }] },
 ];
+
+describe("RoutedProvider: fornecedor travado não deixa o chat pensando para sempre", () => {
+  const msgs: StreamOptions["messages"] = [{ role: "user", content: "oi" }];
+  const models = [{ providerModel: "google/gemini-3.8-flash" }, { providerModel: "anthropic/claude-sonnet-5.5" }];
+  const hang = (calls: string[]): LLMProvider => ({
+    name: "google",
+    async stream(o: StreamOptions) {
+      calls.push(`google:${o.model}`);
+      return new Promise<never>(() => {}); // nunca responde e ignora o cancelamento
+    },
+  });
+  const ok = (name: string, calls: string[], text = `oi de ${name}`): LLMProvider => ({
+    name,
+    async stream(o: StreamOptions, onDelta) {
+      calls.push(`${name}:${o.model}`);
+      if (text) onDelta(text);
+      return { inputTokens: 10, outputTokens: 3 };
+    },
+  });
+
+  it("sem resposta no prazo: cancela e responde com o modelo de reserva de outro fornecedor", async () => {
+    const calls: string[] = [];
+    const fallbacks: string[] = [];
+    const p = new RoutedProvider({
+      direct: { google: hang(calls), anthropic: ok("anthropic", calls) },
+      models,
+      backupModels: ["anthropic/claude-sonnet-5.5"],
+      timeouts: { firstChunkMs: 30 },
+      onFallback: (f) => fallbacks.push(`${f.from}->${f.to}: ${f.error}`),
+    });
+    let out = "";
+    const res = await p.stream({ model: "google/gemini-3.8-flash", messages: msgs }, (t) => (out += t));
+    expect(out).toBe("oi de anthropic");
+    expect(res.servedModel).toBe("anthropic/claude-sonnet-5.5");
+    expect(calls).toEqual(["google:gemini-3.8-flash", "anthropic:claude-sonnet-5-5"]);
+    expect(fallbacks[0]).toMatch(/^google->anthropic .*sem resposta/);
+
+    // o caminho que travou vai para o fim da fila: o próximo pedido nem espera o prazo
+    calls.length = 0;
+    out = "";
+    await p.stream({ model: "google/gemini-3.8-flash", messages: msgs }, (t) => (out += t));
+    expect(calls).toEqual(["anthropic:claude-sonnet-5-5"]);
+  });
+
+  it("sem reserva e travado: erro (a tela mostra em vez de ficar pensando)", async () => {
+    const p = new RoutedProvider({ direct: { google: hang([]) }, models, timeouts: { firstChunkMs: 30 } });
+    await expect(p.stream({ model: "google/gemini-3.8-flash", messages: msgs }, () => {})).rejects.toMatchObject({ status: 504 });
+  });
+
+  it("parou no meio por tempo demais: erro, sem trocar (não duplica texto)", async () => {
+    const calls: string[] = [];
+    const stall: LLMProvider = {
+      name: "google",
+      async stream(o, onDelta) {
+        calls.push("google");
+        onDelta("começo");
+        return new Promise<never>(() => {});
+      },
+    };
+    const p = new RoutedProvider({
+      direct: { google: stall, anthropic: ok("anthropic", calls) },
+      models,
+      backupModels: ["anthropic/claude-sonnet-5.5"],
+      timeouts: { firstChunkMs: 1000, idleMs: 30 },
+    });
+    await expect(p.stream({ model: "google/gemini-3.8-flash", messages: msgs }, () => {})).rejects.toThrow(/parou de responder/);
+    expect(calls).toEqual(["google"]);
+  });
+
+  it("terminou sem texto nenhum: tenta o de reserva", async () => {
+    const calls: string[] = [];
+    const p = new RoutedProvider({
+      direct: { google: ok("google", calls, ""), anthropic: ok("anthropic", calls) },
+      models,
+      backupModels: ["google/gemini-3.8-flash", "anthropic/claude-sonnet-5.5"],
+    });
+    let out = "";
+    const res = await p.stream({ model: "google/gemini-3.8-flash", messages: msgs }, (t) => (out += t));
+    expect(out).toBe("oi de anthropic");
+    expect(res.servedModel).toBe("anthropic/claude-sonnet-5.5");
+  });
+
+  it("modelo de reserva funcionando de primeira: não informa servedModel", async () => {
+    const p = new RoutedProvider({ direct: { anthropic: ok("anthropic", []) }, models, backupModels: ["anthropic/claude-sonnet-5.5"] });
+    const res = await p.stream({ model: "anthropic/claude-sonnet-5.5", messages: msgs }, () => {});
+    expect(res.servedModel).toBeUndefined();
+  });
+
+  it("setupProviders já define os de reserva: um de cada fornecedor primeiro", () => {
+    const order = backupOrder(DEFAULT_MODELS.filter((m) => !m.providerModel.startsWith("openai/")));
+    expect(order.slice(0, 2).map((m) => m.split("/")[0]).sort()).toEqual(["anthropic", "google"]);
+  });
+});
 
 describe("OpenAI direto", () => {
   it("converte mensagens para a API Responses", () => {
