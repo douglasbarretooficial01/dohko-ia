@@ -83,6 +83,10 @@ interface AttachmentRow {
 
 const COOKIE = "dohko_session";
 const HISTORY_LIMIT = 30;
+// avisos gravados no histórico no lugar da resposta quando ela não chega (a pergunta nunca se perde)
+const FAILED_NOTE = "A Dohko não conseguiu responder agora. Nenhum crédito foi cobrado. Tente enviar de novo.";
+const CANCELLED_NOTE = "Resposta interrompida antes de começar. Nenhum crédito foi cobrado.";
+const INTERNAL_ERROR_NOTE = "Algo deu errado ao salvar esta resposta. Tente enviar de novo.";
 const LIMITS = {
   chat: { maxTokens: 4_000, expectedOut: 900 },
   build: { maxTokens: 16_000, expectedOut: 7_000 },
@@ -380,6 +384,21 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     return r.rows[0];
   };
 
+  // Falha sem resposta: a pergunta já está salva; no lugar da resposta grava um aviso (failed = true), para o
+  // histórico nunca perder a pergunta nem ficar com ela sozinha. Avisos não voltam para o modelo (buildTurn).
+  // partial = já tinha chegado texto: ele é guardado como resposta normal (com o aviso no fim) e volta para o modelo.
+  const saveFailedReply = async (req: FastifyRequest, convId: string, content: string, partial = false): Promise<string | null> => {
+    const msgId = `msg_${randomUUID()}`;
+    try {
+      await pool.query("insert into messages (id, conversation_id, role, content, credits, failed) values ($1,$2,'assistant',$3,$4,$5)", [msgId, convId, content, partial ? null : 0, !partial]);
+      await pool.query("update conversations set updated_at = now() where id = $1", [convId]);
+      return msgId;
+    } catch (e) {
+      req.log.error(e, "falha ao salvar o aviso de erro no histórico");
+      return null;
+    }
+  };
+
   app.get("/api/conversations", async (req) => {
     const { kind } = z.object({ kind: z.enum(["chat", "build"]).optional() }).parse(req.query);
     const r = await pool.query(
@@ -449,7 +468,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.get("/api/conversations/:id", async (req) => {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const c = await loadConv(req, id);
-    const m = await pool.query("select id, role, content, model, credits, sources, created_at from messages where conversation_id = $1 order by created_at", [id]);
+    const m = await pool.query("select id, role, content, model, credits, sources, failed, created_at from messages where conversation_id = $1 order by created_at", [id]);
     const att = await pool.query(
       `select a.id, a.name, a.kind, a.message_id from attachments a join messages m on m.id = a.message_id where m.conversation_id = $1 order by a.created_at`,
       [id],
@@ -498,7 +517,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   ) => {
     const kind: Kind = conv.kind;
     const hist = await pool.query(
-      `select id, role, content from (select id, role, content, created_at from messages where conversation_id = $1 order by created_at desc limit $2) t order by created_at`,
+      `select id, role, content from (select id, role, content, created_at from messages where conversation_id = $1 and not failed order by created_at desc limit $2) t order by created_at`,
       [conv.id, HISTORY_LIMIT],
     );
     // anexos de mensagens anteriores entram como texto (imagens viram uma nota)
@@ -540,13 +559,18 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
 
     const web = shouldSearch(webMode, kind, content);
-    const history: ChatMsg[] = hist.rows.map((r) => {
+    const history: ChatMsg[] = [];
+    for (const r of hist.rows) {
       const extra = histAtt
         .filter((a) => a.message_id === r.id)
         .map((a) => (a.kind === "text" ? attachmentBlock(a) : r.role === "assistant" ? `\n\n[imagem gerada: ${a.name}]` : `\n\n[imagem enviada antes: ${a.name}]`))
         .join("");
-      return { role: r.role, content: r.content + extra };
-    });
+      const text = r.content + extra;
+      // pergunta que ficou sem resposta (falhou) seguida de outra: junta as duas, os modelos esperam papéis alternados
+      const last = history[history.length - 1];
+      if (last && last.role === r.role) last.content = `${last.content as string}\n\n${text}`;
+      else history.push({ role: r.role, content: text });
+    }
     const attText = attachments.filter((a) => a.kind === "text").map(attachmentBlock).join("");
     const images = attachments.filter((a) => a.kind === "image");
     const historyChars = history.reduce((s, m) => s + (m.content as string).length, 0) + attText.length;
@@ -574,12 +598,15 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
     const baseSystem = kind === "build" ? BUILDER_SYSTEM(conv.artifact_html) : expert ? expertSystemPrompt(CHAT_SYSTEM, expert) : CHAT_SYSTEM;
     const system = web ? `${baseSystem}\n\n${webSearchNote()}` : baseSystem;
+    // a pergunta anterior ficou sem resposta (falhou): vai junto com esta, para os papéis continuarem alternados
+    const unanswered = history.at(-1)?.role === "user" ? (history.pop()!.content as string) : null;
+    const text = (unanswered ? `${unanswered}\n\n` : "") + content + attText;
     const userContent: ChatMsg["content"] = images.length
       ? [
-          { type: "text", text: content + attText } as ContentPart,
+          { type: "text", text } as ContentPart,
           ...images.map((a) => ({ type: "image_url", image_url: { url: `data:${a.mime};base64,${a.data!.toString("base64")}` } }) as ContentPart),
         ]
-      : content + attText;
+      : text;
     const messages: ChatMsg[] = [{ role: "system", content: system }, ...history, { role: "user", content: userContent }];
     // com busca na web, os resultados entram como tokens de entrada e a busca tem custo próprio
     const inputTokens = approxInputTokens(messages) + (web ? WEB_SEARCH.approxInputTokens : 0);
@@ -706,10 +733,10 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
           );
         }
         if (failure) req.log.error(failure, "falha na geração de imagem");
-        send("error", {
-          error: o.abort.signal.aborted ? "CANCELADO" : "FALHA_NA_IMAGEM",
-          message: "A imagem não pôde ser gerada (o modelo pode ter recusado o pedido). Nenhum crédito foi cobrado.",
-        });
+        const cancelled = o.abort.signal.aborted;
+        const message = cancelled ? CANCELLED_NOTE : "A imagem não pôde ser gerada (o modelo pode ter recusado o pedido). Nenhum crédito foi cobrado.";
+        const messageId = await saveFailedReply(req, o.convId, message);
+        send("error", { error: cancelled ? "CANCELADO" : "FALHA_NA_IMAGEM", message, messageId });
         return res.end();
       }
 
@@ -751,7 +778,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       });
     } catch (e) {
       req.log.error(e, "falha ao fechar a cobrança da imagem");
-      send("error", { error: "ERRO_INTERNO" });
+      const messageId = await saveFailedReply(req, o.convId, INTERNAL_ERROR_NOTE);
+      send("error", { error: "ERRO_INTERNO", message: INTERNAL_ERROR_NOTE, messageId });
     }
     res.end();
   };
@@ -808,6 +836,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
     const userMsgId = `msg_${randomUUID()}`;
     await pool.query("insert into messages (id, conversation_id, role, content) values ($1,$2,'user',$3)", [userMsgId, id, b.content]);
+    await pool.query("update conversations set updated_at = now() where id = $1", [id]);
     if (attachments.length) await pool.query("update attachments set message_id = $1 where id = any($2)", [userMsgId, attachments.map((a) => a.id)]);
     if (conv.title === "Nova conversa" || conv.title === "Novo app") {
       const title = b.content.replace(/\s+/g, " ").slice(0, 60);
@@ -867,16 +896,17 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
 
     // 3. cobra o real (ou libera se nada foi gerado)
+    let savedReply = false;
     try {
       if (!output) {
         await engine.release(wid, actionId);
         // sem texto nenhum, com ou sem erro: a tela precisa saber (senão fica "pensando" sem resposta)
         if (failure) req.log.error(failure, "falha no provedor");
         else req.log.warn({ model: model.id }, "provedor terminou sem texto");
-        send("error", {
-          error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO",
-          message: "A Dohko não conseguiu responder agora. Nenhum crédito foi cobrado. Tente enviar de novo.",
-        });
+        const cancelled = abort.signal.aborted;
+        const message = cancelled ? CANCELLED_NOTE : FAILED_NOTE;
+        const messageId = await saveFailedReply(req, id, message);
+        send("error", { error: cancelled ? "CANCELADO" : "FALHA_NO_MODELO", message, messageId });
         return res.end();
       }
 
@@ -907,6 +937,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       }
       const stored = turn.kind === "build" ? stripHtmlBlock(output, artifactVersion) : output;
       const msgId = `msg_${randomUUID()}`;
+      savedReply = true;
       await pool.query("insert into messages (id, conversation_id, role, content, model, credits, sources) values ($1,$2,'assistant',$3,$4,$5,$6)", [
         msgId,
         id,
@@ -948,7 +979,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       });
     } catch (e) {
       req.log.error(e, "falha ao fechar a cobrança");
-      send("error", { error: "ERRO_INTERNO" });
+      // o texto que chegou não se perde: fica no histórico com o aviso
+      const messageId = savedReply ? null : await saveFailedReply(req, id, output ? `${output}\n\n_${INTERNAL_ERROR_NOTE}_` : INTERNAL_ERROR_NOTE, !!output);
+      send("error", { error: "ERRO_INTERNO", message: INTERNAL_ERROR_NOTE, messageId });
     }
     res.end();
   });
@@ -1040,7 +1073,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     try {
       if (!output) {
         if (failure) req.log.error(failure, "falha no provedor (correção automática)");
-        send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message: "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
+        const message = "Não consegui consertar o app agora. Nenhum crédito foi cobrado.";
+        const messageId = await saveFailedReply(req, id, message);
+        send("error", { error: abort.signal.aborted ? "CANCELADO" : "FALHA_NO_MODELO", message, messageId });
         return res.end();
       }
       const u: StreamResult = usage ?? { inputTokens: approxInputTokens(messages), outputTokens: approxTokens(output) };

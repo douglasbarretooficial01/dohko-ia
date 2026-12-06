@@ -36,11 +36,13 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
   const engine = new CreditEngine(new PostgresRepo(pool));
   const catalog = new ModelCatalog();
   let failNext = false;
+  let lastMessages: { role: string; content: unknown }[] = [];
   let lastPrompt = "";
   const mock = new MockProvider(0);
   const provider: LLMProvider = {
     name: "test",
     async stream(opts, onDelta) {
+      lastMessages = opts.messages;
       if (failNext) {
         failNext = false;
         throw new Error("provedor fora do ar");
@@ -144,6 +146,34 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
     expect(last.event).toBe("error");
     expect(last.data.error).toBe("FALHA_NO_MODELO");
     expect((await call("GET", "/api/me")).json().balance.total).toBe(before);
+  });
+
+  it("falha do provedor: a pergunta fica salva, com um aviso no lugar da resposta", async () => {
+    const fresh = (await call("POST", "/api/conversations", { kind: "chat" })).json().id;
+    failNext = true;
+    const r = await call("POST", `/api/conversations/${fresh}/messages`, { content: "pergunta que falhou", model: "auto" });
+    const last = sse(r.payload).at(-1)!;
+    expect(last.event).toBe("error");
+    expect(last.data.messageId).toMatch(/^msg_/);
+
+    const conv = (await call("GET", `/api/conversations/${fresh}`)).json();
+    expect(conv.title).toBe("pergunta que falhou");
+    expect(conv.messages.map((m: any) => [m.role, m.failed])).toEqual([["user", false], ["assistant", true]]);
+    expect(conv.messages[0].content).toBe("pergunta que falhou");
+    expect(conv.messages[1].credits).toBe(0);
+
+    // a conversa com falha vai para o topo da lista
+    expect((await call("GET", "/api/conversations")).json()[0].id).toBe(fresh);
+
+    // o aviso não volta para o modelo; as perguntas ficam juntas numa vez só (papéis alternados)
+    await call("POST", `/api/conversations/${fresh}/messages`, { content: "segunda pergunta", model: "auto" });
+    const turns = lastMessages.filter((m) => m.role !== "system");
+    expect(turns.map((m) => m.role)).toEqual(["user"]);
+    expect(JSON.stringify(turns[0].content)).toContain("pergunta que falhou");
+    expect(JSON.stringify(turns[0].content)).toContain("segunda pergunta");
+    expect(JSON.stringify(lastMessages)).not.toContain("não conseguiu responder");
+    const after = (await call("GET", `/api/conversations/${fresh}`)).json();
+    expect(after.messages.map((m: any) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);    await call("DELETE", `/api/conversations/${fresh}`);
   });
 
   let appId = "";

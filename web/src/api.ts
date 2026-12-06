@@ -153,6 +153,8 @@ export interface Message {
   attachments?: AttachmentRef[];
   /** Fontes da busca na web usadas na resposta. */
   sources?: WebSource[] | null;
+  /** A resposta não chegou: no lugar dela fica um aviso (a pergunta continua salva no histórico). */
+  failed?: boolean;
 }
 export interface WebSource {
   url: string;
@@ -358,7 +360,8 @@ export interface StreamHandlers {
     /** Nome do modelo que respondeu, quando o pedido caiu num modelo de reserva. */
     modelLabel?: string;
   }) => void;
-  onError: (d: { error: string; message?: string }) => void;
+  /** messageId: o aviso de falha já foi salvo no histórico, no lugar da resposta. */
+  onError: (d: { error: string; message?: string; messageId?: string | null }) => void;
 }
 
 /** Envia a mensagem e lê a resposta em streaming (SSE sobre fetch). */

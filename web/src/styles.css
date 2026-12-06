@@ -193,6 +193,8 @@ a { color: var(--action); }
 .msg.user { align-self: flex-end; max-width: 80%; }
 .bubble { background: var(--dk-card); color: var(--dk-text); padding: 10px 16px; border-radius: 20px 20px 6px 20px; white-space: pre-wrap; box-shadow: var(--nx-elev1); }
 .msg.assistant { max-width: 100%; }
+/* resposta que não chegou: aviso salvo no histórico no lugar dela */
+.msg.assistant.failed { color: var(--dk-error-text); background: var(--dk-error-bg); border: 1px solid var(--dk-error-border); border-radius: 16px; padding: 10px 14px; font-size: 14px; }
 .msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .msg-meta .meta-item { display: inline-flex; align-items: center; gap: 4px; }
 .empty { margin: auto; text-align: center; display: grid; justify-items: center; gap: 10px; }
