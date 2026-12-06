@@ -1,0 +1,216 @@
+/* ==========================================================================
+   Dohko UI Next · a nova linguagem visual dos apps Dohko
+   2026-11-18 (usuário: "O Next do Pincloud vai ser a evolução da Dohko-UI. Vai ser a nova Dohko-UI."; "WhatSafe é o primeiro").
+   Saiu do Pincloud CRM Next (Dohko-CRM/server/front/pincloud.css + next.js): cores do Material You (Google, Tonal Spot) a partir
+   de uma cor-semente e as formas e medidas do Material 3 Expressive. Aqui fica só o que vale para qualquer app (componentes dk-*);
+   o que é do CRM (papel de parede por pessoa, vidro, kanban) continua no CRM.
+
+   Como usar: carregue DEPOIS de dohko-ui.css (e depois do <style> do app, se ele tiver CSS próprio):
+     <link rel="stylesheet" href="/static/dohko-ui.css?v=...">
+     <link rel="stylesheet" href="/static/dohko-next.css?v=...">
+   Cor: todos os apps usam o mesmo esquema, gerado do azul de ação do kit (#0076A9); a cor do app fica só no ícone (usuário,
+   2026-11-18, ao comparar o WhatSafe em verde e em azul: "Azul padrão do kit"). Para gerar de novo:
+   node tools/esquema_next.js '#0076A9' ':root' e cole o bloco na seção "Cores".
+   Contraste: os tons do HCT dão o mesmo contraste em qualquer semente (botão com texto branco ≥ 6:1, texto secundário ≥ 7:1).
+
+   Escala de cantos (nada fora dela): 4 aviso rápido · 6 caixinha · 8 chips · 12 itens de lista e menu, campos de várias linhas
+   não · 16 cartões dentro de outra superfície · 20 caixa de texto de várias linhas · 28 superfícies da página (cartões, janelas)
+   · cheio: botões, campos de uma linha, listas suspensas, interruptor, busca, seletores.
+   Tamanhos: botão 40 (pequeno 32), botão de ícone 40/32, campo 40, item de menu 44, interruptor 52 x 32. Fontes 11/12/14/16/22/24/28.
+   Fonte: Open Sans com o peso 500 (carregue wght@400;500;600;700).
+
+   Fonte única: /root/dohko-ui/dohko-next.css (sync.sh copia para os apps). Não edite a cópia dentro do app.
+   ========================================================================== */
+
+/* ─── Forma e movimento ─── */
+:root {
+  --dk-radius-sm: 8px; --dk-radius: 12px; --dk-radius-md: 16px; --dk-radius-lg: 20px; --dk-radius-xl: 28px;
+  --nx-mola: linear(0, 0.041, 0.138, 0.263, 0.394, 0.52, 0.633, 0.729, 0.808, 0.871, 0.918, 0.954, 0.979, 0.995, 1.006, 1.012, 1.015, 1.015, 1.014, 1.013, 1.011, 1.009, 1.007, 1.005, 1.004, 1.003, 1);
+  --nx-mola-rapida: linear(0, 0.062, 0.209, 0.393, 0.579, 0.746, 0.88, 0.979, 1.044, 1.08, 1.094, 1.092, 1.08, 1.063, 1.045, 1.029, 1.015, 1.005, 0.997, 0.993, 0.991, 0.991, 0.992, 0.993, 0.995, 0.997, 1);
+  --nx-elev1: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 20px -8px rgba(0, 0, 0, 0.12);
+  --nx-elev2: 0 1px 2px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.12);
+  --nx-elev3: 0 2px 6px rgba(0, 0, 0, 0.14), 0 10px 28px rgba(0, 0, 0, 0.16);
+  scrollbar-color: color-mix(in srgb, var(--dk-text) 30%, transparent) transparent;
+}
+* { scrollbar-width: thin; }
+
+/* ─── Cores (tools/esquema_next.js) ─── */
+/* Cores padrão (azul de ação do kit, como o Pincloud CRM sem papel de parede): semente #0076A9, estilo suave (tools/esquema_next.js) */
+:root {
+  --nx-pilula: #C7D9EA; --nx-pilula-txt: #10212D; --nx-cont: #D3E5F5; --nx-cont-txt: #10212D;
+  --nx-sel: #D3E5F5; --nx-sel-txt: #10212D; --dk-primary: #256489; --dk-primary-hover: #004C6E;
+  --dk-primary-soft: #D8EAFB; --dk-focus-ring: 0 0 0 3px rgba(37, 100, 137, 0.28); --dk-navy: #002235; --dk-bg: #F3F3F6;
+  --dk-soft: #F9F9FC; --dk-soft-2: #EDEEF0; --dk-border: #D7DDE4; --dk-border-strong: #BCC2C8;
+  --dk-title: #191C1E; --dk-text: #242628; --dk-text-strong: #393C3E; --dk-text-body: #41474D;
+  --dk-text-muted: #41474D; --dk-text-dim: #656B71; --nx-fundo: #D8E4EF; --nx-fundo-claro: #E4EFFB;
+  --nx-wa-bolha: #CAF1DB; --nx-wa-bolha-txt: #002114; --nx-wa-forte: #076C4C; --nx-wa-tonal: #AFD5C0;
+  --nx-wa-tonal-txt: #002114; --dk-side-bg: #2A3B48; --dk-side-text: #D2D8DF; --dk-side-dim: #B6BCC3;
+  --dk-side-active: #94CDF7; --dk-side-hover: rgba(210, 216, 223, 0.08); --dk-nav-1: #41BCFB; --dk-nav-2: #00DEA6;
+  --dk-nav-3: #E2C82D; --dk-nav-4: #E676D6; --dk-nav-5: #8C93FF; --dk-nav-6: #FF8E60;
+  --dk-nav-7: #13D3D7; --dk-nav-8: #F47094; --dk-nav-9: #68ED67; --dk-nav-10: #C98AFF;
+  --dk-nav-11: #4BA9F5; --dk-nav-12: #E3DB59;
+}
+
+
+/* ─── Fundo da página: o tom do esquema; cartões continuam brancos ─── */
+body.dk-page { background: var(--nx-fundo); }
+.dk-main { background: var(--nx-fundo); }
+
+/* ─── Texto: pesos do Material (500 nos rótulos, 600 no negrito) ─── */
+:is(.dk-btn, .dk-label, .dk-side-item, .dk-status, .dk-badge, .dk-table th, .dk-selpop-group, .dk-side-group, .dk-dp-wd, .dk-dp-day, .dk-check-label, .dk-timelist-opt) { font-weight: 500; }
+:is(.dk-menu-item, .dk-selpop-opt, .dk-info-value) { font-weight: 400; }
+:is(b, strong) { font-weight: 600; }
+.dk-title { font-size: 22px; font-weight: 600; color: var(--dk-title); }
+.dk-subtitle { color: var(--dk-text-muted); }
+.dk-label { font-size: 12px; }
+
+/* ─── Superfícies: cartão sem contorno, canto de 28 e sombra macia ─── */
+.dk-card { border-color: transparent; border-radius: 28px; box-shadow: var(--nx-elev1); }
+.dk-modal { border-top: 0; border-radius: 28px; padding: 24px; }
+.dk-modal-title { margin: 0 0 16px; font-size: 24px; font-weight: 500; line-height: 32px; }
+.dk-modal-title:has(+ .dk-modal-desc) { margin-bottom: 8px; }
+.dk-modal-desc { margin: 0 0 16px; font-size: 14px; }
+.dk-modal-actions { gap: 8px; margin-top: 24px; }
+.dk-modal-overlay { background: rgba(15, 23, 42, 0.55); }
+
+/* ─── Tabelas: cabeçalho tingido, linha com a camada de 6% ao passar o mouse ─── */
+.dk-table thead th { background: color-mix(in srgb, var(--dk-primary) 9%, #fff); color: color-mix(in srgb, var(--dk-primary) 60%, var(--dk-navy)); }
+.dk-table tbody tr:hover td { background: color-mix(in srgb, var(--dk-primary) 6%, #fff); }
+
+/* ─── Botões: pílula; Primário cheio; Secundário = tonal (secondaryContainer); Fantasma = contorno ─── */
+.dk-btn, .dk-btn--sm, .dk-btn--icon { border-radius: 999px; }
+.dk-btn { transition: background-color .15s ease, box-shadow .15s ease, color .15s ease; }
+.dk-btn:hover { transform: none; }
+.dk-btn:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 12%, transparent); }
+.dk-btn--primary:hover { background: color-mix(in srgb, #fff 8%, var(--dk-primary)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+.dk-btn--secondary { background: var(--nx-cont); color: var(--nx-cont-txt); border-color: transparent; }
+.dk-btn--secondary:hover { background: color-mix(in srgb, var(--nx-cont-txt) 8%, var(--nx-cont)); }
+.dk-btn--secondary .dk-ic { color: inherit; }
+.dk-btn--ghost { border-color: var(--dk-border-strong); }
+.dk-btn--ghost:hover { background: color-mix(in srgb, var(--dk-text) 8%, transparent); }
+.dk-btn--ghost.dk-btn--icon { border-color: transparent; }      /* só ícone = "standard icon button": sem contorno */
+.dk-btn:not(.dk-btn--sm):not(.dk-btn--icon) { min-height: 40px; padding: 8px 16px; font-size: 14px; }
+.dk-btn--sm:not(.dk-btn--icon) { min-height: 32px; padding: 6px 12px; font-size: 14px; }
+.dk-btn--icon { width: 40px; height: 40px; min-height: 0; padding: 0; }
+.dk-btn--sm.dk-btn--icon { width: 32px; height: 32px; }
+/* Desligado: fundo neutro de 10% e texto de 38%, em vez do botão desbotado (parecia clicável) */
+.dk-btn:disabled, .dk-btn[aria-disabled="true"] { opacity: 1; border-color: transparent;
+  background: color-mix(in srgb, var(--dk-text) 10%, transparent) !important; color: color-mix(in srgb, var(--dk-text) 38%, transparent) !important; box-shadow: none !important; }
+.dk-btn:disabled .dk-ic { color: inherit; }
+/* Anel de foco: 3 px fora, acompanhando a forma */
+:is(.dk-btn, .dk-switch, .dk-menu-item):focus-visible { outline: 3px solid var(--dk-primary); outline-offset: 2px; box-shadow: none; }
+
+/* ─── Campos: pílula (uma linha), 20 px (várias linhas); foco = borda de 2 px na primária ─── */
+:is(input.dk-input, .dk-select, .dk-date-field, .dk-time-field) { border-radius: 999px; }
+:is(input.dk-input:not([type="search"]), .dk-select, .dk-date-field, .dk-time-field) { padding-left: 16px; }
+input[type="search"].dk-input { border-radius: 999px; }
+:is(textarea.dk-input, .dk-textarea) { border-radius: 20px; padding: 10px 16px; }
+:is(.dk-input, .dk-select, .dk-textarea):not([type="search"]) { border-color: var(--dk-border-strong); }
+:is(.dk-input, .dk-select, .dk-textarea, .dk-date-field):is(:focus, :focus-visible):not([type="search"]) {
+  border-color: var(--dk-primary); box-shadow: inset 0 0 0 1px var(--dk-primary); outline: none; }
+input.dk-input:not([type="search"]), .dk-select, .dk-date-field { min-height: 40px; box-sizing: border-box; }
+select.dk-select { -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%2349454F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center; background-size: 20px 20px; padding-right: 40px; }
+
+/* ─── Caixinha de marcar e bolinha de escolha (todo checkbox/radio da página) ───
+   20 px, canto de 6, borda de 2 px na primária e miolo tingido; marcada = cheia com o visto branco que cresce (mola rápida).
+   Peso baixo de propósito (:where): qualquer regra do app sobre o input vence (ex.: o input escondido dentro de um interruptor). */
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"])) {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box; flex-shrink: 0; vertical-align: middle;
+  width: 20px; height: 20px; padding: 0; border: 2px solid color-mix(in srgb, var(--dk-primary) 78%, #fff); border-radius: 6px;
+  background: color-mix(in srgb, var(--dk-primary) 7%, #fff) center / 0 0 no-repeat; box-shadow: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  transition: background-color .15s ease, border-color .15s ease, box-shadow .15s ease, background-size .3s var(--nx-mola-rapida, ease), transform .15s ease; }
+:where(input[type="checkbox"], input[type="radio"]) { margin: 0; }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"])):hover:not(:disabled) {
+  border-color: var(--dk-primary); background-color: color-mix(in srgb, var(--dk-primary) 12%, #fff);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--dk-primary) 10%, transparent); }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"])):active:not(:disabled) { transform: scale(.9); }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"])):focus-visible { outline: 3px solid var(--dk-primary); outline-offset: 2px; }
+:is(.dk-check, :where(input[type="checkbox"])):not([type="radio"]):is(:checked, :indeterminate) {
+  border-color: var(--dk-primary); background-color: var(--dk-primary); background-size: 14px 14px; }
+:is(.dk-check, :where(input[type="checkbox"])):not([type="radio"]):is(:checked, :indeterminate):hover:not(:disabled) {
+  border-color: var(--dk-primary-hover); background-color: var(--dk-primary-hover); }
+:is(.dk-check, :where(input[type="checkbox"])):not([type="radio"]):indeterminate:not(:checked) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E"); }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"]))[type="radio"] { border-radius: 50%;
+  background-image: radial-gradient(circle closest-side, var(--dk-primary) 0 92%, transparent 100%); }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"]))[type="radio"]:checked { border-color: var(--dk-primary); background-size: 10px 10px; }
+:is(.dk-check, :where(input[type="checkbox"], input[type="radio"])):disabled { opacity: .38; cursor: not-allowed; }
+.dk-check-label { font-size: 14px; gap: 10px; }
+
+/* ─── Interruptor: trilho 52 x 32; desligado = contorno de 2 px e bolinha de 16; ligado = primária e bolinha branca de 24 ─── */
+.dk-switch { width: 52px; height: 32px; border-radius: 999px; background: var(--dk-soft-2); box-shadow: inset 0 0 0 2px var(--dk-text-muted);
+  transition: background-color .2s ease, box-shadow .2s ease; }
+.dk-switch > i { top: 8px; left: 8px; width: 16px; height: 16px; transform: none; background: var(--dk-text-muted); box-shadow: none;
+  transition: left .35s var(--nx-mola-rapida, ease), top .35s var(--nx-mola-rapida, ease), width .35s var(--nx-mola-rapida, ease), height .35s var(--nx-mola-rapida, ease), background-color .2s ease; }
+.dk-switch[aria-checked="true"] { background: var(--dk-primary); box-shadow: none; }
+.dk-switch[aria-checked="true"] > i { top: 4px; left: 24px; width: 24px; height: 24px; transform: none; background: #fff; }
+.dk-switch:active:not(:disabled) > i { top: 2px; left: 2px; width: 28px; height: 28px; }
+.dk-switch[aria-checked="true"]:active:not(:disabled) > i { left: 22px; }
+.dk-switch:hover:not(:disabled) > i { box-shadow: 0 0 0 8px color-mix(in srgb, var(--dk-text) 8%, transparent); }
+.dk-switch:disabled { opacity: .38; }
+.dk-switch[aria-checked="false"]:focus-visible { box-shadow: inset 0 0 0 2px var(--dk-text-muted); }
+
+/* ─── Selos de status: pílula de 24 px, sem caixa alta ─── */
+.dk-status { min-height: 24px; padding: 2px 10px; border-radius: 999px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* ─── Avisos (alert): canto de 16, sem a faixa lateral ─── */
+.dk-alert { border-radius: 16px; border-left-width: 1px; }
+
+/* ─── Menus ("⋯", listas suspensas do kit): caixa de 16 px sem borda, itens de 12 px; o escolhido na cor de seleção ─── */
+.dk-menu-list, .dk-selpop { padding: 4px; border: 0; border-radius: 16px; background: var(--dk-card); box-shadow: var(--nx-elev2);
+  animation: nx-abre .2s var(--nx-mola-rapida) both; transform-origin: top; }
+.dk-menu-item, .dk-selpop-opt { box-sizing: border-box; min-height: 44px; padding: 8px 12px; border-radius: 12px; font-size: 14px; }
+.dk-menu-item:hover, .dk-menu-item:focus-visible, .dk-selpop-opt.is-active { background: color-mix(in srgb, var(--dk-text) 8%, transparent); }
+.dk-menu-item[hidden] { display: none; }
+.dk-selpop-opt.is-selected { background: var(--nx-sel); color: var(--nx-sel-txt); }
+.dk-selpop-opt.is-selected .dk-ic { color: var(--nx-sel-txt); }
+.dk-menu-sep { margin: 4px 12px; }
+.dk-selpop-busca { margin: 0 0 4px; padding: 6px 10px; background: var(--dk-card); }
+.dk-selpop-busca input { padding: 4px 6px; border-radius: 999px; }
+@keyframes nx-abre { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+
+/* ─── Aviso rápido (toast): snackbar escuro, canto de 4; o ícone diz o tipo ─── */
+.dk-toast { min-height: 48px; box-sizing: border-box; border: 0; border-radius: 4px; background: var(--dk-text); color: var(--dk-bg); font-size: 14px; box-shadow: var(--nx-elev3); }
+.dk-toast .dk-ic { color: var(--dk-side-active); }
+.dk-toast--ok .dk-ic { color: #8CD9A0; }
+.dk-toast--error .dk-ic { color: #FFB4AB; }
+
+/* ─── Carregando: uma forma que se transforma e gira ─── */
+.dk-loader { width: 38px; height: 38px; margin: 0 auto 16px; border: 0; border-radius: 50%; background: var(--dk-primary);
+  animation: nx-forma 2.4s var(--nx-mola) infinite, nx-giro 3.6s linear infinite; }
+@keyframes nx-forma {
+  0%, 100% { border-radius: 50%; scale: 1; }
+  20% { border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%; scale: .88; }
+  40% { border-radius: 24%; scale: 1; }
+  60% { border-radius: 50% 50% 22% 78% / 26% 78% 22% 74%; scale: .9; }
+  80% { border-radius: 42% 58% 58% 42% / 58% 42% 58% 42%; scale: 1; }
+}
+@keyframes nx-giro { to { rotate: 360deg; } }
+
+/* ─── Barra lateral: segue o esquema; item ativo numa pílula (trilho de navegação do M3) ─── */
+.dk-side-item { isolation: isolate; font-size: 14px; }
+.dk-side-item:hover, .dk-side-item.is-active { background: transparent; border-left-color: transparent; box-shadow: none; }
+.dk-side-item:hover::before, .dk-side-item.is-active::before {
+  content: ""; position: absolute; inset: 2px 8px 2px 4px; z-index: -1; border-radius: 999px; background: var(--dk-side-hover); }
+.dk-side-item.is-active::before { background: color-mix(in srgb, var(--dk-nav-color, var(--dk-side-active)) 24%, transparent); }
+.dk-sidebar.is-compact .dk-side-item:hover::before, .dk-sidebar.is-compact .dk-side-item.is-active::before { inset: 3px; border-radius: 12px; }
+@media (max-width: 720px) { .dk-sidebar .dk-side-item:hover::before, .dk-sidebar .dk-side-item.is-active::before { inset: 3px; border-radius: 12px; } }
+.dk-side-children .dk-side-item { min-height: 40px; box-sizing: border-box; }
+.dk-side-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-side-logo { box-shadow: none; }
+.dk-side-toggle { min-height: 40px; border-radius: 999px; font-size: 14px; }
+.dk-sidebar .dk-side-group { padding: 14px 20px 4px; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dk-side-dim); }
+.dk-sidebar .dk-side-nav > .dk-side-group:first-child { padding-top: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dk-btn, .dk-switch > i, :is(.dk-check, :where(input[type="checkbox"], input[type="radio"])) { transition: none; }
+  .dk-menu-list, .dk-selpop { animation: none; }
+  .dk-loader { animation-duration: 6s, 12s; }
+}
+
+/* ─── Seletor de idioma (telas de status/instalação) — 2026-11-24, auditoria do dohko-kit ───
+   O ativo era var(--dk-blue) #3498DB com texto branco = 3,15:1 (abaixo do AA). Agora o primário do Next (≥ 6:1). */
+.dk-lang button.active { background: var(--dk-primary); color: #fff; box-shadow: none; }

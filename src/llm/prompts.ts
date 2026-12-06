@@ -68,5 +68,5 @@ Conserte a causa desses erros e devolva o arquivo completo. Mude só o necessár
 
 /** Mensagem que aparece no chat para o usuário (o pedido ao modelo é o autofixRequest). */
 export function autofixUserNote(errors: PreviewError[]) {
-  return `🔧 Correção automática (grátis): a prévia mostrou um erro e pedi para consertar.\n\nErro: ${errors[0].message}`;
+  return `Correção automática (grátis): a prévia mostrou um erro e pedi para consertar.\n\nErro: ${errors[0].message}`;
 }

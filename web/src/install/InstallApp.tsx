@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { detectInstallTarget, INSTALL_GUIDES, type InstallTarget } from "./platform";
 import { getInstallState, promptInstall, subscribeInstall } from "./install";
+import { Icon } from "../dohko/Icon";
 
 function useInstallState() {
   const [state, setState] = useState(getInstallState);
@@ -18,7 +19,7 @@ function currentTarget(): InstallTarget {
 }
 
 /** Botão "Instalar Dohko IA": convite do navegador em um clique, ou passo a passo para Windows e Mac. */
-export function InstallButton({ className = "admin-link install-link", label = "⬇️ Instalar app" }: { className?: string; label?: string }) {
+export function InstallButton({ className = "admin-link install-link", label = "Instalar app" }: { className?: string; label?: string }) {
   const { canPrompt, installed } = useInstallState();
   const [open, setOpen] = useState(false);
   if (installed) return null;
@@ -31,7 +32,7 @@ export function InstallButton({ className = "admin-link install-link", label = "
   return (
     <>
       <button type="button" className={className} onClick={click} title="Instalar a Dohko IA no computador ou no celular">
-        {label}
+        <Icon name="download" /> {label}
       </button>
       {open && <InstallModal onClose={() => setOpen(false)} />}
     </>
@@ -60,7 +61,7 @@ export function InstallModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal install-modal" role="dialog" aria-modal="true" aria-labelledby="install-title" onClick={(e) => e.stopPropagation()}>
-        <button type="button" className="modal-x" onClick={onClose} aria-label="Fechar">×</button>
+        <button type="button" className="modal-x" onClick={onClose} aria-label="Fechar" title="Fechar"><Icon name="x" size="md" /></button>
         <div className="install-head">
           <img src="/icone-192.png" alt="" width={56} height={56} />
           <div>

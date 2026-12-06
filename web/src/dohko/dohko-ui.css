@@ -1,0 +1,862 @@
+/* ==========================================================================
+   Dohko UI · linguagem visual de todos os apps Dohko
+   Tokens, componentes de app (botões, campos, status, tabela, modal, toast)
+   e as telas padrão (instalador, liberação/bloqueio de licença, idioma).
+   Referência visual: painel e onboarding do WhatSafe2.
+
+   Fonte única: Dohko/dohko-ui/dohko-ui.css. Os apps usam uma CÓPIA
+   (rode dohko-ui/sync.sh). Não edite a cópia dentro do app.
+   Guia: Dohko/dohko-ui/GUIDELINES.md
+   ========================================================================== */
+
+:root {
+  /* Cor do app (bloco do ícone). Cada app sobrescreve no <body style="..."> */
+  --dk-app-from: #25D366;
+  --dk-app-to: #128C7E;
+  --dk-app-glow: rgba(37, 211, 102, 0.25);
+
+  /* Marca Dohko */
+  --dk-navy: #002347;
+  --dk-green: #1CDA74;
+  --dk-green-dark: #12A95A;
+  --dk-whatsapp: #25D366;          /* marca (ícones, decoração) */
+  --dk-whatsapp-btn: #0E8048;      /* botão com texto branco (AA) */
+  --dk-whatsapp-btn-hover: #0B6B3C;
+  --dk-blue: #3498DB;
+
+  /* Superfícies */
+  --dk-bg: #F4F7FA;
+  --dk-card: #FFFFFF;
+  --dk-soft: #F8FAFC;
+  --dk-soft-2: #F1F5F9;
+  --dk-border: #E2E8F0;
+  --dk-border-strong: #CBD5E1;
+
+  /* Texto */
+  --dk-title: #0F172A;
+  --dk-text: #1E293B;
+  --dk-text-strong: #334155;
+  --dk-text-body: #475569;
+  --dk-text-muted: #64748B;
+  --dk-text-dim: #94A3B8;
+
+  /* Estados (texto sobre fundo claro: todos com contraste AA, 4.5:1 ou mais) */
+  --dk-warn: #B45309;
+  --dk-error: #DC2626;
+  --dk-ok: #15803D;
+  --dk-info: #0369A1;
+
+  /* Ação principal: azul de ação do Bitrix24 (texto branco 4.9:1). A cor do app fica só no ícone. */
+  --dk-primary: #0076A9;
+  --dk-primary-hover: #005A83;
+  --dk-primary-soft: rgba(0, 118, 169, 0.10);
+  --dk-focus-ring: 0 0 0 3px rgba(0, 118, 169, 0.28);
+
+  /* Fundos e bordas de estado (selos, pílulas de status, avisos) */
+  --dk-ok-bg: #DCFCE7;    --dk-ok-border: #BBF7D0;    --dk-ok-text: #166534;
+  --dk-warn-bg: #FEF3C7;  --dk-warn-border: #FDE68A;  --dk-warn-text: #92400E;
+  --dk-error-bg: #FEE2E2; --dk-error-border: #FECACA; --dk-error-text: #991B1B;
+  --dk-info-bg: #E0F2FE;  --dk-info-border: #BAE6FD;  --dk-info-text: #075985;
+  --dk-neutral-bg: #F1F5F9; --dk-neutral-border: #E2E8F0; --dk-neutral-text: #475569;
+  --dk-danger: #DC2626;   --dk-danger-hover: #B91C1C;
+
+  /* Forma */
+  --dk-radius-sm: 6px;
+  --dk-radius: 8px;
+  --dk-radius-md: 10px;
+  --dk-radius-lg: 14px;
+  --dk-radius-xl: 20px;
+  --dk-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --dk-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --dk-shadow-lg: 0 20px 40px rgba(15, 23, 42, 0.18);
+
+  /* Gráficos (dados): cores categóricas em ordem fixa (série 1, 2, 3…; nunca pela posição no ranking)
+     e rampa ordinal azul (funil, faixas). Validadas para daltonismo e contraste (dataviz/validate_palette).
+     Três delas ficam abaixo de 3:1 no branco: todo gráfico tem legenda e visão em tabela. */
+  --dk-viz-1: #2A78D6; --dk-viz-2: #EB6834; --dk-viz-3: #1BAF7A; --dk-viz-4: #EDA100; --dk-viz-5: #E87BA4; --dk-viz-6: #008300;
+  --dk-viz-ord-1: #86B6EF; --dk-viz-ord-2: #5598E7; --dk-viz-ord-3: #256ABF; --dk-viz-ord-4: #104281;
+
+  --dk-font: 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --dk-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Modo escuro: só onde o app oferece a troca (atributo data-theme="dark" no <html>) */
+:root[data-theme="dark"] {
+  --dk-bg: #0B1220;
+  --dk-card: #131C2E;
+  --dk-soft: #0F1828;
+  --dk-soft-2: #18233A;
+  --dk-border: #243149;
+  --dk-border-strong: #33425F;
+  --dk-title: #F1F5F9;
+  --dk-text: #E2E8F0;
+  --dk-text-strong: #E2E8F0;
+  --dk-text-body: #CBD5E1;
+  --dk-text-muted: #94A3B8;
+  --dk-text-dim: #64748B;
+  --dk-warn: #FBBF24; --dk-error: #F87171; --dk-ok: #4ADE80; --dk-info: #38BDF8;
+  --dk-primary: #0B7FB5;
+  --dk-primary-hover: #1491CB;
+  --dk-primary-soft: rgba(56, 189, 248, 0.14);
+  --dk-focus-ring: 0 0 0 3px rgba(56, 189, 248, 0.35);
+  --dk-ok-bg: rgba(34, 197, 94, 0.14);    --dk-ok-border: rgba(34, 197, 94, 0.35);    --dk-ok-text: #86EFAC;
+  --dk-warn-bg: rgba(245, 158, 11, 0.14); --dk-warn-border: rgba(245, 158, 11, 0.40); --dk-warn-text: #FCD34D;
+  --dk-error-bg: rgba(239, 68, 68, 0.14); --dk-error-border: rgba(239, 68, 68, 0.40); --dk-error-text: #FCA5A5;
+  --dk-info-bg: rgba(56, 189, 248, 0.14); --dk-info-border: rgba(56, 189, 248, 0.35); --dk-info-text: #7DD3FC;
+  --dk-neutral-bg: rgba(148, 163, 184, 0.12); --dk-neutral-border: #33425F; --dk-neutral-text: #CBD5E1;
+  --dk-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --dk-shadow-lg: 0 20px 40px rgba(0, 0, 0, 0.55);
+  --dk-viz-1: #3987E5; --dk-viz-2: #D95926; --dk-viz-3: #199E70; --dk-viz-4: #C98500; --dk-viz-5: #D55181; --dk-viz-6: #008300;
+  --dk-viz-ord-1: #86B6EF; --dk-viz-ord-2: #5598E7; --dk-viz-ord-3: #256ABF; --dk-viz-ord-4: #184F95;
+  color-scheme: dark;
+}
+
+/* ─── Página ──────────────────────────────────────────────────────────── */
+
+.dk-page {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--dk-bg);
+  color: var(--dk-text);
+  font-family: var(--dk-font);
+  -webkit-font-smoothing: antialiased;
+}
+.dk-page *, .dk-page *::before, .dk-page *::after { box-sizing: border-box; }
+
+/* Bloco centralizado (tela inteira ou dentro do app, como no WhatSafe) */
+.dk-screen {
+  width: 100%;
+  max-width: 680px;
+  margin: 40px auto;
+  padding: 0 20px;
+  text-align: center;
+  font-family: var(--dk-font);
+}
+.dk-screen--narrow { max-width: 560px; }
+
+/* ─── Card ────────────────────────────────────────────────────────────── */
+
+.dk-card {
+  position: relative;
+  background: var(--dk-card);
+  border: 1px solid var(--dk-border);
+  border-radius: 20px;
+  padding: 48px 36px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.06);
+}
+
+.dk-app-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+  font-size: 36px;
+  line-height: 1;
+  background: linear-gradient(135deg, var(--dk-app-from), var(--dk-app-to));
+  box-shadow: 0 10px 20px var(--dk-app-glow);
+}
+/* Logo SVG/PNG do app, desenhado em branco sobre o gradiente. Nada escuro sobre o gradiente. */
+.dk-app-icon { color: #fff; }
+.dk-app-icon img { width: 40px; height: 40px; filter: brightness(0) invert(1); }
+.dk-app-icon svg, .dk-app-icon .dk-ic { width: 40px; height: 40px; color: #fff; }
+
+.dk-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--dk-title);
+  margin: 0 0 8px;
+}
+.dk-subtitle {
+  font-size: 14px;
+  color: var(--dk-text-muted);
+  margin: 0 0 20px;
+}
+
+/* ─── Selo de estado ──────────────────────────────────────────────────── */
+
+.dk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 14px;
+  border-radius: 20px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 20px;
+}
+/* Ponto de cor no lugar de emoji */
+.dk-badge--waiting::before, .dk-badge--error::before, .dk-badge--ok::before, .dk-badge--info::before {
+  content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex-shrink: 0;
+}
+.dk-badge--waiting { background: var(--dk-warn-bg);  color: var(--dk-warn-text);  border-color: var(--dk-warn-border); }
+.dk-badge--error   { background: var(--dk-error-bg); color: var(--dk-error-text); border-color: var(--dk-error-border); }
+.dk-badge--ok      { background: var(--dk-ok-bg);    color: var(--dk-ok-text);    border-color: var(--dk-ok-border); }
+.dk-badge--info    { background: var(--dk-info-bg);  color: var(--dk-info-text);  border-color: var(--dk-info-border); }
+
+/* ─── Texto ───────────────────────────────────────────────────────────── */
+
+.dk-msg {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--dk-text-body);
+  margin: 0 0 16px;
+}
+.dk-msg b, .dk-msg strong { color: var(--dk-text-strong); }
+
+.dk-text-warn  { color: var(--dk-warn);  font-weight: 600; }
+.dk-text-error { color: var(--dk-error); font-weight: 600; }
+.dk-text-ok    { color: var(--dk-ok);    font-weight: 600; }
+.dk-text-info  { color: var(--dk-info);  font-weight: 600; }
+
+/* ─── Quadro de dados (rótulo à esquerda, valor à direita) ────────────── */
+
+.dk-info {
+  background: var(--dk-soft);
+  border: 1px solid var(--dk-border);
+  border-radius: 12px;
+  padding: 16px;
+  margin: 0 0 24px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--dk-text-strong);
+}
+.dk-info-row { display: flex; justify-content: space-between; gap: 12px; }
+.dk-info-row + .dk-info-row { margin-top: 8px; }
+.dk-info-label { color: var(--dk-text-muted); }
+.dk-info-value { font-weight: 700; text-align: right; word-break: break-word; }
+
+/* ─── Botões ──────────────────────────────────────────────────────────── */
+
+.dk-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+.dk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.dk-btn:hover { transform: translateY(-1px); text-decoration: none; }
+.dk-btn:focus-visible { outline: none; box-shadow: var(--dk-focus-ring); }
+
+/* Suporte via WhatsApp: sempre verde WhatsApp, em qualquer app */
+/* Verde da família WhatsApp escurecido para o texto branco ter contraste AA (5:1); #25D366 puro dá 2:1 */
+.dk-btn--whatsapp { background: var(--dk-whatsapp-btn); color: #fff; box-shadow: 0 6px 16px rgba(14, 128, 72, 0.28); }
+.dk-btn--whatsapp:hover { background: var(--dk-whatsapp-btn-hover); color: #fff; box-shadow: 0 8px 20px rgba(14, 128, 72, 0.34); }
+
+/* Ação principal: uma por tela/área. Azul de ação em todos os apps (a cor do app fica no ícone) */
+.dk-btn--primary { background: var(--dk-primary); color: #fff; }
+.dk-btn--primary:hover { background: var(--dk-primary-hover); color: #fff; }
+
+/* Ação secundária (Verificar Status, Voltar...) */
+.dk-btn--secondary { background: var(--dk-soft-2); color: var(--dk-text-strong); border-color: var(--dk-border-strong); padding: 12px 20px; }
+.dk-btn--secondary:hover { background: var(--dk-border); color: var(--dk-text-strong); }
+
+/* Ação destrutiva confirmada (Excluir, Encerrar). Na lista, prefira --ghost e confirme no modal. */
+.dk-btn--danger { background: var(--dk-danger); color: #fff; }
+.dk-btn--danger:hover { background: var(--dk-danger-hover); color: #fff; }
+
+/* Ação de baixa ênfase (ícone + texto, sem fundo): ações por linha, "Cancelar" ao lado de --primary */
+.dk-btn--ghost { background: transparent; color: var(--dk-text-strong); border-color: var(--dk-border); }
+.dk-btn--ghost:hover { background: var(--dk-soft-2); color: var(--dk-title); }
+.dk-btn--ghost.dk-btn--danger-text { color: var(--dk-error); }
+.dk-btn--ghost.dk-btn--danger-text:hover { background: var(--dk-error-bg); border-color: var(--dk-error-border); }
+
+/* Tamanhos: padrão (telas de status), --sm (painéis, modais, tabelas), --icon (só ícone, com aria-label) */
+.dk-btn--sm { padding: 7px 14px; font-size: 13px; border-radius: var(--dk-radius); gap: 6px; }
+.dk-btn--icon { padding: 7px; width: 34px; height: 34px; border-radius: var(--dk-radius); }
+.dk-btn--block { width: 100%; }
+.dk-btn:disabled, .dk-btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; transform: none; box-shadow: none; }
+.dk-btn svg, .dk-icon { width: 16px; height: 16px; flex-shrink: 0; stroke: currentColor; }
+
+/* ─── Ícones (sprite dohko-icons.svg) ─────────────────────────────────── */
+/* <svg class="dk-ic" aria-hidden="true"><use href="/static/dohko-icons.svg?v=20261002l#i-check"></use></svg>
+   Herdam a cor do texto. Ícone sozinho num botão: o botão leva aria-label. */
+.dk-ic { width: 1.15em; height: 1.15em; display: inline-block; vertical-align: -0.2em; flex-shrink: 0; }
+.dk-ic--sm { width: 14px; height: 14px; }
+.dk-ic--md { width: 18px; height: 18px; }
+.dk-ic--lg { width: 22px; height: 22px; }
+.dk-ic--xl { width: 32px; height: 32px; }
+
+/* Ponto de status (no lugar de 🟢 🟡 🔴 ⚪) */
+.dk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--dk-text-dim); vertical-align: middle; flex-shrink: 0; }
+.dk-dot--ok { background: var(--dk-ok); }
+.dk-dot--warn { background: var(--dk-warn); }
+.dk-dot--error { background: var(--dk-error); }
+.dk-dot--info { background: var(--dk-primary); }
+
+/* Menu de ações (botão "⋯" com ações secundárias e destrutivas) */
+.dk-menu { position: relative; display: inline-block; }
+.dk-menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 50; min-width: 200px; padding: 6px;
+  background: var(--dk-card); border: 1px solid var(--dk-border); border-radius: var(--dk-radius-md); box-shadow: var(--dk-shadow);
+  display: none; text-align: left;
+}
+.dk-menu.is-open .dk-menu-list { display: block; }
+.dk-menu-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--dk-radius-sm);
+  background: transparent; color: var(--dk-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; white-space: nowrap;
+}
+.dk-menu-item:hover, .dk-menu-item:focus-visible { background: var(--dk-soft-2); outline: none; }
+.dk-menu-item--danger { color: var(--dk-error); }
+.dk-menu-item--danger:hover { background: var(--dk-error-bg); }
+.dk-menu-sep { height: 1px; margin: 4px 0; background: var(--dk-border); }
+
+/* ─── Campos de formulário ────────────────────────────────────────────── */
+
+.dk-field { display: block; margin: 0 0 14px; text-align: left; }
+.dk-label {
+  display: block;
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dk-text-muted);
+}
+.dk-input, .dk-select, .dk-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--dk-border);
+  border-radius: var(--dk-radius);
+  background: var(--dk-card);
+  color: var(--dk-text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dk-input::placeholder, .dk-textarea::placeholder { color: var(--dk-text-dim); }
+.dk-input:focus, .dk-select:focus, .dk-textarea:focus { border-color: var(--dk-primary); box-shadow: var(--dk-focus-ring); }
+.dk-input[aria-invalid="true"], .dk-select[aria-invalid="true"] { border-color: var(--dk-error); }
+.dk-input:disabled, .dk-select:disabled { background: var(--dk-soft); color: var(--dk-text-muted); }
+.dk-help { margin-top: 5px; font-size: 12px; color: var(--dk-text-muted); }
+.dk-help--error { color: var(--dk-error); }
+
+/* ─── Lista dos seletores (.dk-selpop) ──────────────────────────────── */
+/* Criada por DohkoUI.selects(): no lugar da lista do sistema operacional que o <select> abre (sem tema). */
+.dk-selpop {
+  position: fixed; z-index: 2147483000; box-sizing: border-box; max-width: min(420px, calc(100vw - 16px)); max-height: 320px; overflow-y: auto;
+  padding: 6px; background: var(--dk-card); border: 1px solid var(--dk-border); border-radius: var(--dk-radius-md);
+  box-shadow: var(--dk-shadow-lg); font-family: var(--dk-font); outline: none; overscroll-behavior: contain;
+}
+.dk-selpop-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: var(--dk-radius-sm);
+  color: var(--dk-text); font-size: 14px; line-height: 1.35; cursor: pointer; user-select: none;
+}
+.dk-selpop-opt > span { min-width: 0; overflow-wrap: anywhere; }
+.dk-selpop-opt.is-active { background: var(--dk-soft-2); }
+.dk-selpop-opt.is-selected { color: var(--dk-primary); font-weight: 600; }
+.dk-selpop-opt.is-selected .dk-ic { color: var(--dk-primary); flex-shrink: 0; }
+.dk-selpop-opt.is-disabled { color: var(--dk-text-dim); cursor: default; }
+.dk-selpop-group { padding: 8px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--dk-text-muted); }
+/* Busca no topo da lista (5 opções ou mais): fica parada enquanto a lista rola */
+.dk-selpop--busca { padding-top: 0; scroll-padding-top: 52px; }
+.dk-selpop-busca {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; margin: 0 -6px 4px; padding: 8px 10px;
+  background: var(--dk-card); border-bottom: 1px solid var(--dk-border); color: var(--dk-text-muted);
+}
+.dk-selpop-busca input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--dk-text); font: inherit; font-size: 14px; padding: 4px 0;
+}
+.dk-selpop-busca input::placeholder { color: var(--dk-text-muted); }
+.dk-selpop-opt[hidden], .dk-selpop-group[hidden], .dk-selpop-nada[hidden] { display: none; }
+.dk-selpop-nada { padding: 10px; font-size: 13px; color: var(--dk-text-muted); }
+.dk-selpop-mais { padding: 8px 10px 4px; font-size: 12px; color: var(--dk-text-muted); border-top: 1px solid var(--dk-border); margin-top: 4px; }
+.dk-selpop-mais[hidden] { display: none; }
+/* Seletor de entidade fechado: lupa no lugar da seta, para ficar claro que ele abre uma busca */
+select.dk-select[data-entidade] {
+  appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+}
+
+/* ─── Calendário (.dk-datepicker) ─────────────────────────────────────── */
+/* Criado por DohkoUI.datepicker(input). Substitui o calendário nativo (idioma e visual do sistema). */
+
+.dk-date { position: relative; }
+.dk-date-field { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; }
+.dk-date-field .dk-ic { color: var(--dk-text-muted); }
+.dk-date.is-open .dk-date-field { border-color: var(--dk-primary); box-shadow: var(--dk-focus-ring); }
+.dk-date-ph { color: var(--dk-text-dim); }
+.dk-datepicker {
+  position: absolute; z-index: 1200; top: calc(100% + 6px); left: 0; width: 280px; padding: 12px;
+  background: var(--dk-card); border: 1px solid var(--dk-border); border-radius: var(--dk-radius-lg); box-shadow: var(--dk-shadow-lg);
+  font-family: var(--dk-font);
+}
+.dk-datepicker[hidden] { display: none; }
+.dk-dp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dk-dp-title { display: inline-flex; gap: 4px; font-size: 14px; font-weight: 700; color: var(--dk-title); }
+.dk-dp-sel {
+  padding: 4px 22px 4px 8px; border: 1px solid transparent; border-radius: var(--dk-radius); background-color: transparent; color: var(--dk-title);
+  font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 5px center; background-size: 12px 12px;
+}
+.dk-dp-sel:hover { background-color: var(--dk-soft-2); }
+.dk-dp-sel:focus-visible { outline: none; border-color: var(--dk-primary); box-shadow: var(--dk-focus-ring); }
+.dk-dp-nav { width: 30px; height: 30px; border: 0; border-radius: var(--dk-radius); background: transparent; color: var(--dk-text-strong); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.dk-dp-nav:hover { background: var(--dk-soft-2); }
+.dk-dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.dk-dp-wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--dk-text-muted); padding: 4px 0; }
+.dk-dp-day { height: 34px; border: 0; border-radius: var(--dk-radius); background: transparent; color: var(--dk-text); font: inherit; font-size: 13px; cursor: pointer; }
+.dk-dp-day:hover { background: var(--dk-soft-2); }
+.dk-dp-day:focus-visible { outline: none; box-shadow: var(--dk-focus-ring); }
+.dk-dp-day.is-past { color: var(--dk-text-dim); }
+.dk-dp-day.is-today { box-shadow: inset 0 0 0 1.5px var(--dk-primary); color: var(--dk-primary); font-weight: 700; }
+.dk-dp-day.is-selected { background: var(--dk-primary); color: #fff; font-weight: 700; box-shadow: none; }
+.dk-dp-foot { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--dk-border); }
+.dk-dp-today { border: 0; background: none; color: var(--dk-primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 6px; border-radius: var(--dk-radius-sm); }
+.dk-dp-today:hover { background: var(--dk-primary-soft); }
+.dk-dp-foot .dk-dp-clear { margin-right: auto; color: var(--dk-text-muted); }
+.dk-dp-foot .dk-dp-clear:hover { background: var(--dk-soft-2); color: var(--dk-text-strong); }
+.dk-date-field:disabled { cursor: not-allowed; opacity: .6; }
+
+/* ─── Data e hora (.dk-datetime) e hora (.dk-time) ────────────────────── */
+/* DohkoUI.datepicker num datetime-local / DohkoUI.timepicker / DohkoUI.datas(). Hora digitável + lista de 30 em 30 min. */
+
+.dk-datetime { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 8px; align-items: start; }
+.dk-time { position: relative; }
+.dk-time-field { font-variant-numeric: tabular-nums; }
+.dk-time.is-open .dk-time-field { border-color: var(--dk-primary); box-shadow: var(--dk-focus-ring); }
+.dk-timelist {
+  position: absolute; z-index: 1200; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 232px; overflow-y: auto; padding: 4px;
+  background: var(--dk-card); border: 1px solid var(--dk-border); border-radius: var(--dk-radius-lg); box-shadow: var(--dk-shadow-lg);
+  font-family: var(--dk-font);
+}
+.dk-timelist[hidden] { display: none; }
+.dk-timelist-opt { padding: 7px 10px; border-radius: var(--dk-radius); font-size: 13px; color: var(--dk-text); cursor: pointer; font-variant-numeric: tabular-nums; }
+.dk-timelist-opt:hover, .dk-timelist-opt.is-active { background: var(--dk-soft-2); }
+.dk-timelist-opt.is-selected { color: var(--dk-primary); font-weight: 700; }
+
+/* ─── Caixa de seleção (.dk-check) ────────────────────────────────────── */
+/* <input type="checkbox" class="dk-check">. Use dentro de um modo de seleção (não deixe caixas
+   espalhadas pela tela o tempo todo). Estado parcial: el.indeterminate = true (via JS). */
+
+.dk-check {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  vertical-align: middle;
+  border: 1.5px solid var(--dk-border-strong);
+  border-radius: 5px;
+  background: var(--dk-card) center / 12px 12px no-repeat;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dk-check:hover { border-color: var(--dk-primary); }
+.dk-check:focus-visible { outline: none; box-shadow: var(--dk-focus-ring); }
+.dk-check:checked, .dk-check:indeterminate { background-color: var(--dk-primary); border-color: var(--dk-primary); }
+.dk-check:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.dk-check:indeterminate {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+}
+.dk-check:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Caixa + texto clicável */
+.dk-check-label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--dk-text-strong); cursor: pointer; user-select: none; }
+
+/* Item selecionável (card numa lista em modo de seleção) */
+.dk-selectable { cursor: pointer; }
+.dk-selectable.is-selected { border-color: var(--dk-primary) !important; box-shadow: 0 0 0 2px var(--dk-primary-soft) !important; }
+
+/* ─── Pílula de status (WhatsApp/licença em listas e tabelas) ─────────── */
+/* Texto curto em Maiúsculas Iniciais, com ponto colorido; sem emoji. */
+
+.dk-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--dk-neutral-border);
+  background: var(--dk-neutral-bg);
+  color: var(--dk-neutral-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dk-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.dk-status--ok    { background: var(--dk-ok-bg);    border-color: var(--dk-ok-border);    color: var(--dk-ok-text); }
+.dk-status--warn  { background: var(--dk-warn-bg);  border-color: var(--dk-warn-border);  color: var(--dk-warn-text); }
+.dk-status--error { background: var(--dk-error-bg); border-color: var(--dk-error-border); color: var(--dk-error-text); }
+.dk-status--info  { background: var(--dk-info-bg);  border-color: var(--dk-info-border);  color: var(--dk-info-text); }
+
+/* ─── Tabela de painel ────────────────────────────────────────────────── */
+
+.dk-table { width: 100%; border-collapse: collapse; font-size: 14px; color: var(--dk-text); }
+.dk-table th {
+  padding: 10px 16px;
+  background: var(--dk-soft);
+  border-bottom: 1px solid var(--dk-border);
+  color: var(--dk-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+.dk-table td { padding: 14px 16px; border-bottom: 1px solid var(--dk-border); vertical-align: middle; }
+.dk-table tr:last-child td { border-bottom: 0; }
+.dk-table tbody tr:hover td { background: var(--dk-soft); }
+
+/* No celular (e no iframe estreito do Bitrix24) a tabela vira lista de cards: uma linha por card,
+   rótulo acima de cada campo. Cada <td> leva data-label="Nome da coluna"; células vazias somem. */
+@media (max-width: 720px) {
+  .dk-table, .dk-table tbody, .dk-table tr, .dk-table td { display: block; width: 100%; }
+  .dk-table thead, .dk-table tr:has(> th) { display: none; }
+  .dk-table tr { padding: 12px 14px; border-bottom: 1px solid var(--dk-border); }
+  .dk-table tr:last-child { border-bottom: 0; }
+  .dk-table td { padding: 4px 0; border: 0; text-align: left; white-space: normal; }
+  .dk-table td:empty { display: none; }
+  .dk-table td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: 1px;
+    font-size: 11.5px; font-weight: 600; color: var(--dk-text-muted);
+  }
+  .dk-table td[colspan]::before { content: none; }
+  .dk-table tbody tr:hover td { background: transparent; }
+}
+
+/* ─── Modal ───────────────────────────────────────────────────────────── */
+
+.dk-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.dk-modal-overlay.is-open { display: flex; }
+.dk-modal {
+  width: 100%;
+  max-width: 480px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--dk-card);
+  border: 1px solid var(--dk-border);
+  border-radius: var(--dk-radius-lg);
+  box-shadow: var(--dk-shadow-lg);
+  text-align: left;
+}
+.dk-modal--wide { max-width: 720px; }
+.dk-modal-title { margin: 0 0 6px; font-size: 18px; font-weight: 700; color: var(--dk-title); }
+.dk-modal-desc { margin: 0 0 18px; font-size: 13px; line-height: 1.5; color: var(--dk-text-muted); }
+.dk-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+/* ─── Toast ───────────────────────────────────────────────────────────── */
+
+.dk-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1100;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: var(--dk-radius-md);
+  border: 1px solid var(--dk-border);
+  border-left-width: 4px;
+  background: var(--dk-card);
+  color: var(--dk-text);
+  box-shadow: var(--dk-shadow);
+  font-size: 14px;
+}
+.dk-toast--ok    { border-left-color: var(--dk-ok); }
+.dk-toast--error { border-left-color: var(--dk-error); }
+.dk-toast--info  { border-left-color: var(--dk-primary); }
+
+/* ─── Rodapé ──────────────────────────────────────────────────────────── */
+
+.dk-foot { margin-top: 20px; font-size: 12px; color: var(--dk-text-dim); }
+.dk-foot a { color: var(--dk-text-muted); }
+
+/* ─── Seletor de idioma (canto do card) ───────────────────────────────── */
+
+.dk-lang {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--dk-soft-2);
+  border-radius: 8px;
+}
+.dk-lang button {
+  border: 0;
+  background: transparent;
+  color: var(--dk-text-muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.dk-lang button:hover { color: var(--dk-text-strong); background: rgba(255, 255, 255, 0.7); }
+.dk-lang button.active { background: var(--dk-blue); color: #fff; box-shadow: 0 2px 6px rgba(52, 152, 219, 0.35); }
+
+/* ─── Instalador ──────────────────────────────────────────────────────── */
+
+.dk-loader {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 24px;
+  border: 4px solid #E6EEF5;
+  border-top-color: var(--dk-green);
+  border-radius: 50%;
+  animation: dk-spin 0.9s linear infinite;
+}
+@keyframes dk-spin { to { transform: rotate(360deg); } }
+
+/* Faixa de resultado (instalado / aguardando / erro) */
+.dk-alert {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 24px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 15px;
+  font-weight: 600;
+}
+.dk-alert--ok      { background: #E9FBF1; color: #0F6B3B; border-color: #B6F0CF; }
+.dk-alert--waiting { background: #FEF9C3; color: #854D0E; border-color: #FEF08A; }
+.dk-alert--error   { background: #FEE2E2; color: #991B1B; border-color: #FECACA; }
+
+/* Lista de passos da instalação */
+.dk-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: var(--dk-soft);
+  border: 1px solid var(--dk-border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--dk-text-strong);
+  text-align: left;
+}
+.dk-log-line { padding-bottom: 5px; border-bottom: 1px solid #EEF2F6; }
+.dk-log-line:last-child { padding-bottom: 0; border-bottom: 0; }
+.dk-log .ok   { color: var(--dk-green-dark); font-weight: 600; }
+.dk-log .warn { color: #B45309; font-weight: 600; }
+.dk-log .hl   { color: #0076A9; font-weight: 600; }
+
+.dk-hidden { display: none !important; }
+
+/* ─── Interruptor liga/desliga (.dk-switch) ───────────────────────────── */
+/* <button type="button" class="dk-switch" role="switch" aria-checked="false" aria-label="..."><i></i></button>
+   Desligado = trilho cinza; ligado = azul de ação. Para duas opções igualmente válidas, use um seletor (não o switch). */
+.dk-switch {
+  position: relative; width: 40px; height: 22px; flex-shrink: 0; padding: 0; border: 0; border-radius: 999px;
+  background: var(--dk-border-strong); cursor: pointer; transition: background .15s ease; vertical-align: middle;
+}
+.dk-switch > i {
+  position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: var(--dk-shadow-sm); transition: transform .16s ease;
+}
+.dk-switch[aria-checked="true"] { background: var(--dk-primary); }
+.dk-switch[aria-checked="true"] > i { transform: translateX(18px); }
+.dk-switch:focus-visible { outline: none; box-shadow: var(--dk-focus-ring); }
+.dk-switch:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .dk-switch > i { transition: none; } }
+
+/* ─── Barra lateral de módulos (.dk-shell / .dk-sidebar) ──────────────── */
+/* Modelo do painel do WhatSafe2: barra escura com um ícone colorido por módulo, recolhível
+   (só ícones + dica ao passar o mouse). Estrutura:
+   <div class="dk-shell">
+     <nav class="dk-sidebar [is-compact]" aria-label="Módulos">
+       <div class="dk-side-brand"><span class="dk-side-logo">(ícone do app)</span><span class="dk-side-name">Nome<small>subtítulo</small></span></div>
+       <div class="dk-side-nav">
+         <button class="dk-side-item [is-active]" style="--dk-nav-color: var(--dk-nav-1)" aria-current="page">
+           <span class="dk-side-icon">(svg.dk-ic)</span><span class="dk-side-label">Colaboradores</span><span class="dk-side-tip">Colaboradores</span>
+           <span class="dk-side-count">3</span></button>
+         <div class="dk-side-sep"></div> ...
+       </div>
+       <div class="dk-side-bottom"> (itens de configuração, botão .dk-side-toggle, .dk-side-foot) </div>
+     </nav>
+     <main class="dk-main">...</main>
+   </div>
+   Até 720 px a barra fica só com ícones; até 520 px vira uma faixa de ícones no topo, com rolagem lateral. */
+:root {
+  --dk-side-bg: #2C3E50;            /* mesmo azul-ardósia da barra do WhatSafe2 */
+  --dk-side-text: #CBD5E1;          /* 7,4:1 sobre o fundo */
+  --dk-side-dim: #B0BCCB;           /* 5,7:1 sobre o fundo e 4,6:1 no botão "Recolher barra": rodapé e subtítulo */
+  --dk-side-active: #7DD3FC;        /* 6,6:1: item ativo */
+  --dk-side-hover: rgba(255, 255, 255, 0.07);
+  --dk-side-line: rgba(255, 255, 255, 0.09);
+  /* Cores dos ícones do menu (todas 3:1 ou mais sobre o fundo), uma por módulo, em ordem */
+  --dk-nav-1: #38BDF8; --dk-nav-2: #4ADE80; --dk-nav-3: #FBBF24; --dk-nav-4: #F472B6; --dk-nav-5: #A78BFA;
+  --dk-nav-6: #FB923C; --dk-nav-7: #2DD4BF; --dk-nav-8: #F87171; --dk-nav-9: #A3E635; --dk-nav-10: #E879F9;
+  --dk-nav-11: #60A5FA; --dk-nav-12: #FCD34D;
+}
+.dk-shell { display: flex; min-height: 100vh; }
+.dk-main { flex: 1; min-width: 0; }
+/* Tela cheia com rolagem interna (como o painel do WhatSafe2; DohkoUI.sidebar usa sempre): o iframe do Bitrix24 não
+   cresce com o conteúdo (sem BX24.fitWindow), a barra fica inteira à vista e só o conteúdo rola. */
+.dk-shell--fill { height: 100vh; min-height: 0; }
+.dk-shell--fill > .dk-main { min-height: 0; overflow-y: auto; }
+.dk-sidebar {
+  position: sticky; top: 0; z-index: 40; flex-shrink: 0; display: flex; flex-direction: column;
+  width: 240px; height: 100vh; padding: 14px 0 8px; background: var(--dk-side-bg); color: var(--dk-side-text);
+  transition: width .22s cubic-bezier(.4, 0, .2, 1); user-select: none; font-family: var(--dk-font);
+}
+.dk-sidebar.is-compact { width: 68px; }
+.dk-side-brand { display: flex; align-items: center; gap: 10px; padding: 2px 16px 14px; margin-bottom: 8px; border-bottom: 1px solid var(--dk-side-line); min-height: 56px; }
+.dk-side-logo {
+  width: 38px; height: 38px; flex-shrink: 0; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; color: #fff;
+  background: linear-gradient(135deg, var(--dk-app-from), var(--dk-app-to)); box-shadow: 0 4px 12px var(--dk-app-glow);
+}
+.dk-side-logo img, .dk-side-logo svg { width: 22px; height: 22px; }
+.dk-side-logo img { filter: brightness(0) invert(1); }
+.dk-side-name { min-width: 0; font-size: 15px; font-weight: 700; color: #fff; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-side-name small { display: block; font-size: 11.5px; font-weight: 600; color: var(--dk-side-dim); overflow: hidden; text-overflow: ellipsis; }
+.dk-side-nav {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+  /* Sombra no pé (e no topo) só quando há itens escondidos: avisa que a lista rola */
+  background:
+    linear-gradient(var(--dk-side-bg) 30%, transparent) top / 100% 28px no-repeat local,
+    linear-gradient(transparent, var(--dk-side-bg) 70%) bottom / 100% 28px no-repeat local,
+    linear-gradient(rgba(0, 0, 0, 0.35), transparent) top / 100% 12px no-repeat scroll,
+    linear-gradient(transparent, rgba(0, 0, 0, 0.35)) bottom / 100% 12px no-repeat scroll;
+}
+.dk-side-item {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px 10px 14px; border: 0;
+  border-left: 4px solid transparent; background: transparent; color: var(--dk-side-text); font: inherit; font-size: 13.5px; font-weight: 600;
+  text-align: left; cursor: pointer; transition: background .15s ease, color .15s ease;
+}
+.dk-side-item:hover { background: var(--dk-side-hover); color: #fff; }
+.dk-side-item:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dk-side-active); }
+.dk-side-item.is-active { background: rgba(125, 211, 252, 0.12); border-left-color: var(--dk-side-active); color: var(--dk-side-active); }
+.dk-side-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; flex-shrink: 0; color: var(--dk-nav-color, var(--dk-side-text)); }
+.dk-side-icon .dk-ic { width: 20px; height: 20px; }
+.dk-side-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-side-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--dk-error); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.dk-side-item { flex-shrink: 0; }
+/* Grupo que expande: filhos recuados com uma linha-guia; recolhida, o grupo inteiro vira uma caixa */
+.dk-side-grp { display: flex; flex-direction: column; flex-shrink: 0; }
+.dk-side-chev { display: inline-flex; color: var(--dk-side-dim); }
+.dk-side-chev .dk-ic { width: 16px; height: 16px; }
+.dk-side-parent.has-active { color: #fff; }
+.dk-side-children { position: relative; display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.dk-side-children::before { content: ""; position: absolute; left: 29px; top: 0; bottom: 8px; width: 1px; background: var(--dk-side-line); }
+.dk-side-children[hidden] { display: none; }
+.dk-side-children .dk-side-item { padding-left: 42px; font-size: 13px; }
+.dk-side-children .dk-side-icon .dk-ic { width: 18px; height: 18px; }
+.dk-sidebar.is-compact .dk-side-chev, .dk-sidebar.is-compact .dk-side-children::before { display: none; }
+.dk-sidebar.is-compact .dk-side-grp { margin: 4px 8px; padding: 2px 0; border: 1px solid var(--dk-side-line); border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
+.dk-sidebar.is-compact .dk-side-grp.is-open .dk-side-parent { border-bottom: 1px solid var(--dk-side-line); border-radius: 12px 12px 4px 4px; margin-bottom: 4px; }
+.dk-sidebar.is-compact .dk-side-children .dk-side-item { padding: 0; width: 40px; height: 38px; }
+@media (max-width: 720px) {
+  .dk-sidebar .dk-side-chev, .dk-sidebar .dk-side-children::before { display: none; }
+  .dk-sidebar .dk-side-grp { margin: 4px 8px; padding: 2px 0; border: 1px solid var(--dk-side-line); border-radius: 14px; }
+  .dk-sidebar .dk-side-children .dk-side-item { padding: 0; width: 40px; height: 38px; }
+}
+.dk-side-sep { height: 1px; margin: 6px 14px; background: var(--dk-side-line); }
+.dk-side-group { padding: 10px 18px 4px; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--dk-side-dim); white-space: nowrap; }
+.dk-side-bottom { border-top: 1px solid var(--dk-side-line); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.dk-side-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 12px 2px; padding: 8px 12px; border-radius: var(--dk-radius);
+  border: 1px solid var(--dk-side-line); background: rgba(255, 255, 255, 0.04); color: var(--dk-side-dim); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; position: relative;
+}
+.dk-side-toggle:hover { background: var(--dk-side-hover); color: #fff; }
+.dk-side-toggle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dk-side-active); }
+.dk-side-foot { padding: 8px 12px 6px; font-size: 11px; color: var(--dk-side-dim); text-align: center; white-space: nowrap; }
+.dk-side-foot a { color: var(--dk-side-text); font-weight: 600; text-decoration: none; }
+/* Telas baixas (notebook, navegador com zoom): itens mais juntos e sem o "Feito por", para caber o menu inteiro */
+@media (max-height: 820px) {
+  .dk-sidebar { padding-top: 10px; }
+  .dk-side-brand { min-height: 0; padding-bottom: 10px; margin-bottom: 4px; }
+  .dk-side-item { padding-top: 7px; padding-bottom: 7px; }
+  .dk-sidebar.is-compact .dk-side-children .dk-side-item { height: 34px; }
+  .dk-side-toggle { margin-top: 4px; padding: 6px 12px; }
+  .dk-side-foot { display: none; }
+}
+/* Muito baixas: a barra inteira rola junto, nada fica cortado */
+@media (max-height: 520px) {
+  .dk-sidebar { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.28) transparent; }
+  .dk-side-nav { flex: none; overflow: visible; }
+}
+/* Dica (só no modo recolhido) */
+.dk-side-tip {
+  position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%) translateX(-4px); z-index: 60;
+  padding: 6px 10px; border-radius: var(--dk-radius); background: var(--dk-navy); color: #fff; font-size: 12px; font-weight: 600;
+  white-space: nowrap; box-shadow: var(--dk-shadow); pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .15s ease, transform .15s ease;
+}
+.dk-sidebar:not(.is-compact) .dk-side-tip { display: none; }
+/* Recolhida: só ícones, centralizados */
+.dk-sidebar.is-compact .dk-side-brand { justify-content: center; padding: 2px 0 14px; }
+.dk-sidebar.is-compact .dk-side-name, .dk-sidebar.is-compact .dk-side-label, .dk-sidebar.is-compact .dk-side-group,
+.dk-sidebar.is-compact .dk-side-toggle-label, .dk-sidebar.is-compact .dk-side-foot { display: none; }
+.dk-sidebar.is-compact .dk-side-nav { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.dk-sidebar.is-compact .dk-side-nav::-webkit-scrollbar { display: none; }
+/* Na barra recolhida a lista pode rolar: a dica sai do fluxo (posição fixa, calculada no dohko-ui.js) para não ser cortada */
+.dk-sidebar.is-compact .dk-side-nav .dk-side-tip { position: fixed; left: var(--dk-tip-x, 78px); top: var(--dk-tip-y, 0); }
+.dk-sidebar.is-compact .dk-side-item { justify-content: center; width: 44px; height: 44px; margin: 2px auto; padding: 0; border-left: 0; border-radius: 12px; }
+.dk-sidebar.is-compact .dk-side-item.is-active { box-shadow: inset 0 0 0 1.5px var(--dk-side-active); }
+.dk-sidebar.is-compact .dk-side-icon .dk-ic { width: 22px; height: 22px; }
+.dk-sidebar.is-compact .dk-side-count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+.dk-sidebar.is-compact .dk-side-toggle { width: 44px; height: 40px; margin: 6px auto 4px; padding: 0; }
+.dk-sidebar.is-compact .dk-side-item:hover .dk-side-tip, .dk-sidebar.is-compact .dk-side-item:focus-visible .dk-side-tip,
+.dk-sidebar.is-compact .dk-side-toggle:hover .dk-side-tip { opacity: 1; visibility: visible; transform: translateY(-50%) translateX(0); }
+@media (prefers-reduced-motion: reduce) { .dk-sidebar, .dk-side-tip { transition: none; } }
+/* Iframe estreito do Bitrix24: até 720 px, só ícones; até 520 px, faixa de ícones no topo */
+@media (max-width: 720px) {
+  .dk-sidebar { width: 68px; }
+  .dk-sidebar .dk-side-brand { justify-content: center; padding: 2px 0 14px; }
+  .dk-sidebar .dk-side-name, .dk-sidebar .dk-side-label, .dk-sidebar .dk-side-group, .dk-sidebar .dk-side-foot, .dk-sidebar .dk-side-toggle { display: none; }
+  .dk-sidebar .dk-side-item { justify-content: center; width: 44px; height: 44px; margin: 2px auto; padding: 0; border-left: 0; border-radius: 12px; }
+  .dk-sidebar .dk-side-item.is-active { box-shadow: inset 0 0 0 1.5px var(--dk-side-active); }
+  .dk-sidebar .dk-side-count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+}
+@media (max-width: 520px) {
+  .dk-shell { flex-direction: column; }
+  .dk-sidebar { position: sticky; top: 0; width: 100%; height: auto; flex-direction: row; align-items: center; padding: 6px 8px; overflow-x: auto; }
+  .dk-sidebar .dk-side-brand { border: 0; margin: 0; padding: 0 6px 0 0; min-height: 0; }
+  .dk-sidebar .dk-side-logo { width: 32px; height: 32px; }
+  .dk-sidebar .dk-side-nav, .dk-sidebar .dk-side-bottom { flex-direction: row; overflow: visible; border: 0; padding: 0; flex: none; }
+  .dk-sidebar .dk-side-sep { width: 1px; height: 28px; margin: 0 4px; }
+  .dk-sidebar .dk-side-item { width: 40px; height: 40px; margin: 0 1px; flex-shrink: 0; }
+}
+
+
+/* ─── Celular / iframe estreito ───────────────────────────────────────── */
+
+@media (max-width: 520px) {
+  .dk-screen { margin: 16px auto; padding: 0 16px; }
+  .dk-card { padding: 56px 20px 28px; }
+  .dk-info-row { flex-direction: column; gap: 2px; }
+  .dk-info-value { text-align: left; }
+  .dk-btn { width: 100%; }
+}

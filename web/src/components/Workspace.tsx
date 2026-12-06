@@ -8,6 +8,7 @@ import { ModelPicker } from "./ModelPicker";
 import { Preview } from "./Preview";
 import { takeConversation } from "../ui/prefetch";
 import { Segmented } from "../ui/Segmented";
+import { Icon, iconForEmoji } from "../dohko/Icon";
 
 interface Props {
   convId: string;
@@ -280,7 +281,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     setBusy(true);
     setFixing(true);
     setNotice(null);
-    const tempUser: LiveMessage = { id: `tmp-fu-${Date.now()}`, role: "user", content: `🔧 Correção automática (grátis): a prévia mostrou um erro e pedi para consertar.\n\nErro: ${errors[0].message}` };
+    const tempUser: LiveMessage = { id: `tmp-fu-${Date.now()}`, role: "user", content: `Correção automática (grátis): a prévia mostrou um erro e pedi para consertar.\n\nErro: ${errors[0].message}` };
     const tempAsst: LiveMessage = { id: `tmp-fa-${Date.now()}`, role: "assistant", content: "", streaming: true };
     setMessages((m) => [...m, tempUser, tempAsst]);
     const patch = (fn: (m: LiveMessage) => LiveMessage) => setMessages((ms) => ms.map((m) => (m.id === tempAsst.id ? fn(m) : m)));
@@ -355,8 +356,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     >
       {dragging && <div className="drop-hint">Solte os arquivos para anexar</div>}
       <header className="chat-head">
-        <h2 className="chat-title">{isBuild ? "⚡ " : ""}{messages.length ? conv.title : isBuild ? "Novo app" : "Nova conversa"}</h2>
-        {conv.expert && <span className="expert-badge" title={conv.expert.description}>{conv.expert.emoji} {conv.expert.name}</span>}
+        <h2 className="chat-title">{isBuild && <Icon name="zap" />}{messages.length ? conv.title : isBuild ? "Novo app" : "Nova conversa"}</h2>
+        {conv.expert && <span className="expert-badge" title={conv.expert.description}><Icon name={iconForEmoji(conv.expert.emoji)} /> {conv.expert.name}</span>}
         <ModelPicker models={models} value={model} onChange={chooseModel} />
       </header>
 
@@ -364,7 +365,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         {messages.length === 0 && (
           <div className="empty">
             <div className="logo-mark big"><img src="/dohko-icone.png" alt="Dohko" /></div>
-            {conv.expert && <div className="expert-hero">{conv.expert.emoji}</div>}
+            {conv.expert && <div className="expert-hero"><Icon name={iconForEmoji(conv.expert.emoji)} size="xl" /></div>}
             <h3>{isBuild ? "Descreva o app que você quer criar" : conv.expert ? `${conv.expert.name}: como posso ajudar?` : "Como posso ajudar?"}</h3>
             {conv.expert?.description && <p className="muted">{conv.expert.description}</p>}
             {isBuild && templates.length > 0 && (
@@ -376,7 +377,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                 <div className="template-grid">
                   {templates.map((t) => (
                     <button key={t.key} className="template-card" onClick={() => applyTemplate(t)} disabled={!!applying || busy}>
-                      <span className="template-emoji">{t.emoji}</span>
+                      <span className="template-emoji"><Icon name={iconForEmoji(t.emoji, "zap")} size="md" /></span>
                       <strong>{applying === t.key ? "Criando…" : t.name}</strong>
                       <span className="muted small">{t.description}</span>
                     </button>
@@ -399,9 +400,9 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                 {m.content ? (
                   <Markdown text={m.content} />
                 ) : m.streaming && m.image ? (
-                  <div className="gen-image-loading muted small">🎨 Criando a imagem… costuma levar de 10 a 40 segundos.</div>
+                  <div className="gen-image-loading muted small"><Icon name="image" /> Criando a imagem… costuma levar de 10 a 40 segundos.</div>
                 ) : m.streaming && m.webSearch ? (
-                  <div className="muted small">🌐 Pesquisando na web…</div>
+                  <div className="muted small working"><Icon name="globe" /> Pesquisando na web…</div>
                 ) : (
                   <TypingDots />
                 )}
@@ -409,12 +410,14 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                 {m.sources && m.sources.length > 0 && <MessageSources sources={m.sources} />}
                 {(m.modelLabel || m.model || m.credits != null) && (
                   <div className="msg-meta">
-                    {m.modelLabel ?? modelLabel(models, m.model)}
-                    {m.reason && model === "auto" ? ` · Dohko One: ${m.reason}` : ""}
-                    {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
-                    {m.privacy ? " · 🔒 privacidade reforçada" : ""}
-                    {m.webSearch || m.sources?.length ? " · 🌐 pesquisou na web" : ""}
-                    {m.image || m.attachments?.some((x) => x.kind === "image") ? " · 🎨 imagem" : ""}
+                    <span>
+                      {m.modelLabel ?? modelLabel(models, m.model)}
+                      {m.reason && model === "auto" ? ` · Dohko One: ${m.reason}` : ""}
+                      {m.credits != null ? ` · ${fmt(m.credits)} crédito${m.credits === 1 ? "" : "s"}` : ""}
+                    </span>
+                    {m.privacy && <span className="meta-item"><Icon name="lock" size="sm" /> privacidade reforçada</span>}
+                    {(m.webSearch || !!m.sources?.length) && <span className="meta-item"><Icon name="globe" size="sm" /> pesquisou na web</span>}
+                    {(m.image || m.attachments?.some((x) => x.kind === "image")) && <span className="meta-item"><Icon name="image" size="sm" /> imagem</span>}
                   </div>
                 )}
               </>
@@ -426,7 +429,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                       a.kind === "image" ? (
                         <img key={a.id} className="msg-img" src={`/api/attachments/${a.id}`} alt={a.name} title={a.name} />
                       ) : (
-                        <span key={a.id} className="file-chip">📄 {a.name}</span>
+                        <span key={a.id} className="file-chip"><Icon name="file-text" size="sm" /> {a.name}</span>
                       ),
                     )}
                   </div>
@@ -443,7 +446,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         <div className={`notice ${notice.kind}`}>
           <span>{notice.text}</span>
           {notice.kind === "credits" && <button className="btn gold sm" onClick={onNeedCredits}>Ver planos</button>}
-          <button className="link" onClick={() => setNotice(null)}>×</button>
+          <button className="link" onClick={() => setNotice(null)} aria-label="Fechar aviso" title="Fechar aviso"><Icon name="x" /></button>
         </div>
       )}
 
@@ -452,10 +455,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <div className="pending-files">
             {files.map((f) => (
               <span key={f.id} className={`file-chip ${f.uploading ? "loading" : ""}`} title={!f.uploading && f.truncated ? "Arquivo grande: só o começo será lido" : f.name}>
-                {f.kind === "image" ? "🖼" : "📄"} {f.name}
+                <Icon name={f.kind === "image" ? "image" : "file-text"} size="sm" /> {f.name}
                 {f.uploading ? " · enviando…" : !f.uploading && f.truncated ? " · cortado" : ""}
                 {!f.uploading && (
-                  <button className="chip-x" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} aria-label="Remover">×</button>
+                  <button className="chip-x" onClick={() => setFiles((fs) => fs.filter((x) => x.id !== f.id))} aria-label="Remover" title="Remover"><Icon name="x" size="sm" /></button>
                 )}
               </span>
             ))}
@@ -483,8 +486,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           autoFocus
         />
         <div className="composer-bar">
-          <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= 5}>
-            📎
+          <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= 5} aria-label="Anexar arquivo">
+            <Icon name="paperclip" size="md" />
           </button>
           {!isBuildConv && <WebSearchToggle mode={webMode} onChange={setWebMode} willSearch={!!estimate?.webSearch} />}
           {!isBuildConv && models.images && (
@@ -496,7 +499,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <span className="estimate small muted" title="Custo estimado antes de enviar. Você paga o custo real, que costuma ser menor.">
             {estimate ? (
               <>
-                {estimate.image ? "🎨 " : model === "auto" && <strong className="gold-text">Dohko One → </strong>}
+                {estimate.image ? <Icon name="image" size="sm" /> : model === "auto" && <strong className="gold-text">Dohko One <Icon name="arrow-right" size="sm" /> </strong>}
                 {estimate.label} · <strong>~{fmt(estimate.expected)}</strong> crédito{estimate.expected === 1 ? "" : "s"}
               </>
             ) : (
@@ -504,9 +507,9 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
             )}
           </span>
           {busy ? (
-            <button className="btn ghost sm" onClick={() => abortRef.current?.abort()}>■ Parar</button>
+            <button className="btn ghost sm" onClick={() => abortRef.current?.abort()}><Icon name="stop" size="sm" /> Parar</button>
           ) : (
-            <button className="btn primary sm" disabled={!input.trim() || files.some((f) => f.uploading)} onClick={() => send()}>Enviar ↵</button>
+            <button className="btn primary sm" disabled={!input.trim() || files.some((f) => f.uploading)} onClick={() => send()}><Icon name="send" size="sm" /> Enviar</button>
           )}
         </div>
       </div>
@@ -526,8 +529,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         value={pane}
         onChange={showPane}
         items={[
-          { id: "chat", label: "💬 Chat" },
-          { id: "preview", label: "⚡ Prévia", badge: unseenVersion && pane !== "preview" },
+          { id: "chat", label: <><Icon name="message" size="sm" /> Chat</> },
+          { id: "preview", label: <><Icon name="zap" size="sm" /> Prévia</>, badge: unseenVersion && pane !== "preview" },
         ]}
       />
       {chat}

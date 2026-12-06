@@ -254,7 +254,7 @@ export function buildApp(d: AppDeps) {
     if (!r.rowCount || !r.rows[0].published_html) {
       return reply
         .code(404)
-        .send(`<!DOCTYPE html><meta charset="utf-8"><title>App não encontrado</title><body style="font-family:system-ui;background:#fffbf8;color:#1b1b1b;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>App não encontrado</h1><p>Este link não existe ou foi despublicado.</p><a style="color:#c4531f" href="/">Criar o seu com a Dohko IA</a></div>`);
+        .send(`<!DOCTYPE html><meta charset="utf-8"><title>App não encontrado</title><body style="font-family:'Open Sans',system-ui,sans-serif;background:#F3F3F6;color:#191C1E;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>App não encontrado</h1><p>Este link não existe ou foi despublicado.</p><a style="color:#256489" href="/">Criar o seu com a Dohko IA</a></div>`);
     }
     const html = injectSdk(r.rows[0].published_html, sdkTags(`/apps/live/${slug}`, "live"));
     return reply.header("cache-control", "public, max-age=60").send(html);

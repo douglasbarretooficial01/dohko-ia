@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AspectRatio, AttachmentRef, ImageChoice, ImageMode, ImagesInfo } from "../api";
+import { Icon } from "../dohko/Icon";
 
 const KEY = "dohko:image";
 const NEXT: Record<ImageMode, ImageMode> = { auto: "on", on: "off", off: "auto" };
@@ -61,7 +62,7 @@ export function ImageToggle({ mode, onChange, willGenerate }: { mode: ImageMode;
       title={HELP[mode] + (willGenerate ? " Esta mensagem vai gerar uma imagem." : "")}
       aria-label={mode === "auto" ? "Imagem: automático" : mode === "on" ? "Imagem: sempre" : "Imagem: desligada"}
     >
-      🎨 <span className="web-btn-label">{mode === "off" ? "Sem imagem" : willGenerate || mode === "on" ? "Imagem" : "Auto"}</span>
+      <Icon name="image" size="sm" /> <span className="web-btn-label">{mode === "off" ? "Sem imagem" : willGenerate || mode === "on" ? "Imagem" : "Auto"}</span>
     </button>
   );
 }
@@ -107,7 +108,7 @@ export function GeneratedImages({ images }: { images: AttachmentRef[] }) {
           </a>
           <figcaption>
             <a className="btn ghost sm" href={`/api/attachments/${a.id}`} download={a.name}>
-              ⬇ Baixar
+              <Icon name="download" size="sm" /> Baixar
             </a>
           </figcaption>
         </figure>

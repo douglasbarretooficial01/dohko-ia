@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, ApiError, type PersonResult } from "../api";
+import { Icon } from "../dohko/Icon";
 
 /** Lê "Nome, e-mail" (ou "Nome; e-mail", "Nome <e-mail>", tabulação do Excel), uma pessoa por linha. */
 export function parsePeople(text: string) {
@@ -119,7 +120,7 @@ export function AddPeople({ workspace, onAdded }: { workspace: string; onAdded: 
                   <td style={{ textAlign: "right" }}>
                     {(r.status === "criado" || r.status === "adicionado") && (
                       <button className="btn ghost sm" onClick={() => copy(r.email, inviteMessage(r, workspace))}>
-                        {copied === r.email ? "Copiado ✓" : "Copiar mensagem"}
+                        {copied === r.email ? <><Icon name="check" size="sm" /> Copiado</> : "Copiar mensagem"}
                       </button>
                     )}
                   </td>
@@ -130,7 +131,7 @@ export function AddPeople({ workspace, onAdded }: { workspace: string; onAdded: 
           <div className="row-actions">
             {shareable.length > 1 && (
               <button className="btn gold sm" onClick={() => copy("all", shareable.map((r) => inviteMessage(r, workspace)).join("\n\n—\n\n"))}>
-                {copied === "all" ? "Copiado ✓" : `Copiar as ${shareable.length} mensagens`}
+                {copied === "all" ? <><Icon name="check" size="sm" /> Copiado</> : `Copiar as ${shareable.length} mensagens`}
               </button>
             )}
             <button className="link small" onClick={() => setResults(null)}>Cadastrar mais pessoas</button>

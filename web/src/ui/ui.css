@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Dohko UI · camada de layout padrão da Dohko Technology
-   Tokens de marca (laranja, fundo creme) ficam em :root, em styles.css.
+   Dohko UI · camada de navegação da Dohko IA (telas vivas, transições, foco, carregamento)
+   Cores e formas vêm do kit oficial (web/src/dohko); aqui só tokens --dk-* / --nx-*.
    Aqui: telas mantidas vivas, transições leves, foco visível, carregamento.
    Regras: nada de biblioteca externa, animações ≤ 160 ms, só opacity/transform,
    e tudo desligado para quem pede menos movimento no sistema.
@@ -9,7 +9,7 @@
 :root {
   --d-fast: 120ms;
   --d-ease: cubic-bezier(.2, .7, .2, 1);
-  --d-focus: 0 0 0 3px #e8702a40;
+  --d-focus: var(--dk-focus-ring);
 }
 
 [hidden] { display: none !important; }
@@ -24,8 +24,8 @@
 
 /* abas segmentadas: indicador de novidade e troca sem atraso */
 .seg button { transition: background-color var(--d-fast), color var(--d-fast); position: relative; }
-.seg button.on { box-shadow: 0 1px 2px #5a3a201a; }
-.seg-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+.seg button.on { box-shadow: none; }
+.seg-dot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--dk-primary); }
 
 /* links que parecem itens de menu (navegação sem recarregar, mas abrem em nova aba com Ctrl/Cmd) */
 .d-link { color: inherit; text-decoration: none; }
@@ -34,13 +34,13 @@
 .d-loading { position: relative; }
 .d-loading::before {
   content: ""; position: absolute; top: 0; left: 0; height: 2px; width: 40%;
-  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  background: linear-gradient(90deg, transparent, var(--dk-primary), transparent);
   animation: d-bar 900ms linear infinite;
 }
 @keyframes d-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
 .d-skeleton { display: grid; gap: 14px; padding: 28px max(20px, calc((100% - 760px) / 2)); }
-.d-skeleton i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--panel-2), #fbf4ee, var(--panel-2)); background-size: 200% 100%; animation: d-shimmer 1.2s linear infinite; }
+.d-skeleton i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--dk-soft-2), var(--dk-soft), var(--dk-soft-2)); background-size: 200% 100%; animation: d-shimmer 1.2s linear infinite; }
 .d-skeleton i:nth-child(2) { width: 70%; }
 .d-skeleton i:nth-child(3) { width: 85%; margin-left: auto; }
 @keyframes d-shimmer { to { background-position: -200% 0; } }
@@ -64,4 +64,4 @@
   .preview-head .device-seg { display: none; }
 }
 
-.admin-link[aria-current="page"] { background: var(--panel-2); color: var(--text); box-shadow: inset 2px 0 0 var(--gold); }
+.admin-link[aria-current="page"] { background: color-mix(in srgb, var(--dk-side-active) 18%, transparent); color: var(--dk-card); }
