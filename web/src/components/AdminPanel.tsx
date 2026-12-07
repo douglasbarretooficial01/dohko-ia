@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { api, brl, fmt, type AdminStats } from "../api";
 import { Icon } from "../dohko/Icon";
+import { Collaborators } from "./Collaborators";
 
 const pct = (n: number | null) => (n == null ? "—" : `${(n * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const num = (n: number) => n.toLocaleString("pt-BR");
 
-export function AdminPanel({ onClose }: { onClose: () => void }) {
+export function AdminPanel({ onClose, superAdmin }: { onClose: () => void; superAdmin?: boolean }) {
   const [days, setDays] = useState(30);
   const [s, setS] = useState<AdminStats | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
               </div>
             </section>
           )}
+          {superAdmin && <Collaborators />}
           <div className="kpis">
             <Kpi label="Receita nominal" value={brl(s.totals.revenueNominalBRL)} hint={`${fmt(s.totals.credits)} créditos × ${brl(s.creditValueBRL)}`} />
             <Kpi label="Custo real de IA" value={brl(s.totals.costBRL)} hint="o que os provedores cobraram" />

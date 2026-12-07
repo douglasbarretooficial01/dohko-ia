@@ -20,6 +20,7 @@ import { attachmentBlock, extract, slugify, UploadError } from "../uploads.js";
 import { expertRoutes, expertSystemPrompt, loadExpertContext } from "./experts.js";
 import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
 import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
+import { adminLevelOf, collaboratorRoutes } from "./collaborators.js";
 import type { StatusItem } from "../config-status.js";
 import { routeTier } from "../llm/router.js";
 import { shouldSearch, WEB_SEARCH, webSearchNote, type WebSearchMode } from "../llm/websearch.js";
@@ -124,7 +125,10 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     if (!isBusinessPlan(r.rows[0]?.plan_id)) throw err(403, "RECURSO_DO_BUSINESS");
   };
   const admins = new Set((d.adminEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
-  const isAdmin = (email: string) => admins.has(email.toLowerCase());
+  const adminLevel = async (uid: string) => {
+    const u = await pool.query("select email, platform_role, disabled_at from users where id = $1", [uid]);
+    return u.rowCount ? adminLevelOf(admins, u.rows[0]) : null;
+  };
 
   const setSession = (reply: FastifyReply, uid: string, wid: string) =>
     reply.setCookie(COOKIE, signSession({ uid, wid }, d.sessionSecret), {
@@ -144,10 +148,12 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     // quem foi removido da equipe perde o acesso na hora, mesmo com o cookie válido;
     // depois de uma troca de senha, sessões emitidas antes dela deixam de valer
     const m = await pool.query(
-      "select m.role, u.password_changed_at, u.must_change_password from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.workspace_id = $2",
+      "select m.role, u.password_changed_at, u.must_change_password, u.disabled_at from memberships m join users u on u.id = m.user_id where m.user_id = $1 and m.workspace_id = $2",
       [s.uid, s.wid],
     );
     if (!m.rowCount) throw err(401, "SESSAO_INVALIDA");
+    // acesso desativado pelo superadmin: perde o acesso na hora
+    if (m.rows[0].disabled_at) throw err(401, "ACESSO_DESATIVADO");
     const changed = m.rows[0].password_changed_at as Date | null;
     if (issuedBefore(s, changed)) throw err(401, "SESSAO_INVALIDA");
     req.session = s;
@@ -162,7 +168,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   const me = async (uid: string, wid: string) => {
     await engine.grantDaily(wid);
     const r = await pool.query(
-      `select u.id, u.name, u.email, u.must_change_password, w.id as wid, w.name as wname, w.plan_id, w.stripe_subscription_id
+      `select u.id, u.name, u.email, u.must_change_password, u.platform_role, u.disabled_at, w.id as wid, w.name as wname, w.plan_id, w.stripe_subscription_id
        from users u join memberships m on m.user_id = u.id join workspaces w on w.id = m.workspace_id
        where u.id = $1 and w.id = $2`,
       [uid, wid],
@@ -178,7 +184,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       role: ws.rows.find((w) => w.id === wid)?.role ?? "member",
       user: { id: x.id, name: x.name, email: x.email },
       mustChangePassword: !!x.must_change_password,
-      isAdmin: isAdmin(x.email),
+      isAdmin: !!adminLevelOf(admins, x),
+      isSuperAdmin: adminLevelOf(admins, x) === "super",
       workspace: {
         id: x.wid,
         name: x.wname,
@@ -233,11 +240,12 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   app.post("/api/auth/login", async (req, reply) => {
     const b = z.object({ email: z.string().trim().toLowerCase(), password: z.string(), inviteToken: z.string().optional() }).parse(req.body);
     const r = await pool.query(
-      `select u.id, u.password_hash, u.must_change_password, u.temp_password_expires_at, m.workspace_id from users u join memberships m on m.user_id = u.id
+      `select u.id, u.password_hash, u.must_change_password, u.temp_password_expires_at, u.disabled_at, m.workspace_id from users u join memberships m on m.user_id = u.id
        where u.email = $1 order by m.created_at limit 1`,
       [b.email],
     );
     if (!r.rowCount || !(await verifyPassword(b.password, r.rows[0].password_hash))) throw err(401, "EMAIL_OU_SENHA_INVALIDOS");
+    if (r.rows[0].disabled_at) throw err(403, "ACESSO_DESATIVADO"); // só depois da senha certa (não revela contas)
     const exp = r.rows[0].temp_password_expires_at as Date | null;
     if (r.rows[0].must_change_password && exp && exp < new Date()) throw err(401, "SENHA_PROVISORIA_EXPIRADA");
     if (await ssoRequiredFor(pool, b.email)) throw err(403, "USE_O_LOGIN_CORPORATIVO");
@@ -253,7 +261,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   // Sempre responde igual, exista ou não a conta (não revela quais e-mails estão cadastrados)
   app.post("/api/auth/forgot", async (req) => {
     const { email } = z.object({ email: z.string().trim().toLowerCase().email() }).parse(req.body);
-    const u = await pool.query("select id, name, email from users where email = $1", [email]);
+    const u = await pool.query("select id, name, email from users where email = $1 and disabled_at is null", [email]);
     if (u.rowCount && !(await ssoRequiredFor(pool, email))) {
       const user = u.rows[0];
       const recent = await pool.query("select count(*)::int as n from password_resets where user_id = $1 and created_at > now() - interval '1 hour'", [user.id]);
@@ -277,10 +285,11 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
 
   const findReset = async (token: string) => {
     const r = await pool.query(
-      "select r.user_id, r.expires_at, r.used_at, u.email from password_resets r join users u on u.id = r.user_id where r.token_hash = $1",
+      "select r.user_id, r.expires_at, r.used_at, u.email, u.disabled_at from password_resets r join users u on u.id = r.user_id where r.token_hash = $1",
       [hashToken(token)],
     );
     if (!r.rowCount) throw err(404, "LINK_INVALIDO");
+    if (r.rows[0].disabled_at) throw err(403, "ACESSO_DESATIVADO");
     if (r.rows[0].used_at) throw err(410, "LINK_JA_USADO");
     if (new Date(r.rows[0].expires_at) < new Date()) throw err(410, "LINK_EXPIRADO");
     return r.rows[0] as { user_id: string; email: string };
@@ -1207,15 +1216,13 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   // ---------- Painel de administração ----------
 
   app.get("/api/admin/status", async (req) => {
-    const u = await pool.query("select email from users where id = $1", [req.session!.uid]);
-    if (!u.rowCount || !isAdmin(u.rows[0].email)) throw err(403, "SOMENTE_ADMIN");
+    if (!(await adminLevel(req.session!.uid))) throw err(403, "SOMENTE_ADMIN");
     const items = d.configStatus?.() ?? [];
     return { items, readyToSell: items.filter((i) => i.required).every((i) => i.ok) };
   });
 
   app.get("/api/admin/stats", async (req) => {
-    const u = await pool.query("select email from users where id = $1", [req.session!.uid]);
-    if (!u.rowCount || !isAdmin(u.rows[0].email)) throw err(403, "SOMENTE_ADMIN");
+    if (!(await adminLevel(req.session!.uid))) throw err(403, "SOMENTE_ADMIN");
     const { days } = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) }).parse(req.query);
     const since = `now() - make_interval(days => ${days})`;
     const value = CONFIG.creditValueBRL;
@@ -1295,6 +1302,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   await expertRoutes(app, { pool, catalog });
   await appDataOwnerRoutes(app, { pool });
   await teamRoutes(app, { pool, setSession, monthUsageSql: MONTH_USAGE_SQL });
+  await collaboratorRoutes(app, { pool, superAdmins: admins });
   await ssoRoutes(app, {
     pool,
     providers: d.ssoProviders ?? [],

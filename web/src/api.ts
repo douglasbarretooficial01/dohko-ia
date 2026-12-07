@@ -20,10 +20,33 @@ export interface WorkspaceRef {
   planId: string;
   role: "owner" | "member";
 }
+export type CollaboratorRole = "admin" | "collaborator";
+export interface Collaborator {
+  id: string;
+  name: string;
+  email: string;
+  role: CollaboratorRole;
+  disabled_at: string | null;
+  /** Ainda não criou a própria senha (está com a provisória). */
+  pending: boolean;
+  temp_expires_at: string | null;
+  created_at: string;
+}
+export interface CollaboratorCreated {
+  id: string;
+  name: string;
+  email: string;
+  role: CollaboratorRole;
+  status: "criado" | "adicionado";
+  password?: string;
+  expiresAt?: string;
+}
 export interface Me {
   user: { id: string; name: string; email: string };
   mustChangePassword?: boolean;
   isAdmin?: boolean;
+  /** Superadmin (ADMIN_EMAILS no servidor): cadastra e gerencia os colaboradores no painel. */
+  isSuperAdmin?: boolean;
   role: "owner" | "member";
   workspaces: WorkspaceRef[];
   workspace: { id: string; name: string; planId: string; plan?: Plan; hasSubscription?: boolean; isBusiness?: boolean };
@@ -326,6 +349,11 @@ export const api = {
   adminStatus: () =>
     req<{ readyToSell: boolean; items: { key: string; label: string; ok: boolean; required: boolean; detail: string; howTo?: string }[] }>("GET", "/api/admin/status"),
   adminStats: (days: number) => req<AdminStats>("GET", `/api/admin/stats?days=${days}`),
+  collaborators: () => req<{ collaborators: Collaborator[]; tempPasswordDays: number }>("GET", "/api/admin/collaborators"),
+  addCollaborator: (b: { name: string; email: string; role: CollaboratorRole }) => req<CollaboratorCreated>("POST", "/api/admin/collaborators", b),
+  updateCollaborator: (id: string, b: { role?: CollaboratorRole; active?: boolean }) => req<{ ok: true }>("PATCH", `/api/admin/collaborators/${id}`, b),
+  collaboratorTempPassword: (id: string) =>
+    req<{ email: string; password: string; expiresAt: string }>("POST", `/api/admin/collaborators/${id}/temp-password`),
   upload: async (file: File): Promise<UploadedFile> => {
     const fd = new FormData();
     fd.append("file", file);

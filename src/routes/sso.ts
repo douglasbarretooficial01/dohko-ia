@@ -196,8 +196,9 @@ export async function ssoRoutes(
     const c = await pool.connect();
     try {
       await c.query("begin");
-      let u = (await c.query("select id from users where sso_provider = $1 and sso_subject = $2", [provider, id.sub])).rows[0];
-      u ??= (await c.query("select id from users where email = $1", [id.email])).rows[0];
+      let u = (await c.query("select id, disabled_at from users where sso_provider = $1 and sso_subject = $2", [provider, id.sub])).rows[0];
+      u ??= (await c.query("select id, disabled_at from users where email = $1", [id.email])).rows[0];
+      if (u?.disabled_at) throw Object.assign(new Error("ACESSO_DESATIVADO"), { statusCode: 403 });
       let uid: string;
       let wid: string | null = null;
       if (u) {
