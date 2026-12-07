@@ -23,8 +23,8 @@ export const contatos = page({
 .hero h1 { font-size: 30px; line-height: 1.15; margin: 8px 0 10px; letter-spacing: -0.02em; }
 .beneficios { list-style: none; padding: 0; margin: 16px 0 0; }
 .beneficios li { padding: 6px 0 6px 28px; position: relative; }
-.beneficios li::before { content: "✓"; position: absolute; left: 0; top: 5px; width: 20px; height: 20px; border-radius: 50%; background: var(--cor); color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-.selo { display: inline-block; background: color-mix(in srgb, var(--cor) 14%, #fff); color: var(--cor); font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+.beneficios li::before { content: "✓"; position: absolute; left: 0; top: 5px; width: 20px; height: 20px; border-radius: 50%; background: var(--cor); color: var(--cor-txt); font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.selo { display: inline-block; background: color-mix(in srgb, var(--cor) 14%, var(--card)); color: var(--cor); font-weight: 700; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
 `,
   body: String.raw`
 <main class="wrap">

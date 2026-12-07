@@ -6,7 +6,7 @@ export const cardapio = page({
   config: String.raw`
   negocio: "Sabor da Casa",
   descricao: "Peça pelo celular e pague com Pix",
-  cor: "#d35400",
+  cor: "#B34700",
   whatsapp: "11999990000",          // WhatsApp que recebe os pedidos, com DDD
   pix: {
     chave: "contato@sabordacasa.com.br", // sua chave Pix (CPF, CNPJ, e-mail, celular ou aleatória)
@@ -37,9 +37,9 @@ export const cardapio = page({
 .item { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--linha); }
 .item:last-child { border-bottom: 0; }
 .qtd { display: inline-flex; align-items: center; gap: 8px; }
-.qtd button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--linha); background: #fff; font-size: 18px; cursor: pointer; color: var(--texto); }
+.qtd button { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--linha); background: var(--card); font-size: 18px; cursor: pointer; color: var(--texto); }
 .qtd b { min-width: 18px; text-align: center; }
-.barra { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--linha); padding: 12px 16px; box-shadow: 0 -4px 14px rgba(0,0,0,.06); }
+.barra { position: sticky; bottom: 0; background: var(--card); border-top: 1px solid var(--linha); padding: 12px 16px; box-shadow: var(--sombra-alta); }
 .barra .wrap { padding: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .tipo { display: flex; gap: 8px; }
 `,

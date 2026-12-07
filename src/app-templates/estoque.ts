@@ -20,10 +20,10 @@ export const estoque = page({
   motivos: { entrada: ["Compra de fornecedor", "Devolução de cliente"], saida: ["Venda", "Perda / vencido", "Uso interno"] },`,
   css: String.raw`
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-.kpi { background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 14px; }
+.kpi { background: var(--card); border: 1px solid var(--linha); border-radius: 12px; padding: 14px; }
 .kpi b { display: block; font-size: 22px; }
 .baixo td:first-child { border-left: 3px solid var(--erro); }
-.tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #fdecea; color: var(--erro); font-weight: 600; }
+.tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--erro-bg); color: var(--erro-txt); font-weight: 600; }
 .tipos { display: flex; gap: 8px; margin-bottom: 4px; }
 details summary { cursor: pointer; font-weight: 600; }
 `,

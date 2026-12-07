@@ -9,7 +9,7 @@ export const clientes = page({
   config: String.raw`
   negocio: "Ótica Visão Clara",
   descricao: "Faça seu cadastro e receba ofertas e lembretes exclusivos",
-  cor: "#00897b",
+  cor: "#00796B",
   whatsapp: "11999990000",          // WhatsApp do negócio, com DDD
   pedirCpf: true,                   // false = não pede CPF
   pedirEndereco: true,              // busca o endereço pelo CEP automaticamente

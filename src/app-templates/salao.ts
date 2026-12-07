@@ -23,15 +23,15 @@ export const salao = page({
     { nome: "Design de sobrancelha", preco: 40, duracao: 30 },
   ],`,
   css: String.raw`
-.servico { text-align: left; border: 1px solid var(--linha); border-radius: 12px; background: #fff; padding: 12px 14px; cursor: pointer; font: inherit; color: inherit; }
+.servico { text-align: left; border: 1px solid var(--linha); border-radius: 12px; background: var(--card); padding: 12px 14px; cursor: pointer; font: inherit; color: inherit; }
 .servico.on { border-color: var(--cor); box-shadow: 0 0 0 2px color-mix(in srgb, var(--cor) 30%, transparent); }
 .servico strong { display: block; }
 .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
-.dia { min-width: 64px; text-align: center; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--linha); background: #fff; cursor: pointer; font: inherit; color: inherit; }
+.dia { min-width: 64px; text-align: center; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--linha); background: var(--card); cursor: pointer; font: inherit; color: inherit; }
 .dia b { display: block; font-size: 18px; }
-.dia.on { background: var(--cor); color: #fff; border-color: var(--cor); }
+.dia.on { background: var(--cor); color: var(--cor-txt); border-color: var(--cor); }
 .horas { display: flex; flex-wrap: wrap; gap: 8px; }
-.passo { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: var(--cor); color: #fff; font-size: 13px; align-items: center; justify-content: center; margin-right: 6px; }
+.passo { display: inline-flex; width: 24px; height: 24px; border-radius: 50%; background: var(--cor); color: var(--cor-txt); font-size: 13px; align-items: center; justify-content: center; margin-right: 6px; }
 `,
   body: String.raw`
 <header class="topo"><div class="wrap">
