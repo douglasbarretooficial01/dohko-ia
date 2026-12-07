@@ -225,7 +225,7 @@ export function App() {
         {me.isAdmin && (
           <KeepMounted active={adminOpen}>
             <Suspense fallback={<div className="d-loading" />}>
-              <AdminPanel onClose={() => navigate(routePath.home())} />
+              <AdminPanel superAdmin={me.isSuperAdmin} onClose={() => navigate(routePath.home())} />
             </Suspense>
           </KeepMounted>
         )}

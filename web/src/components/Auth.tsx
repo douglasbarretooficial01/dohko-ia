@@ -19,6 +19,7 @@ const MESSAGES: Record<string, string> = {
   CONTA_PESSOAL_MICROSOFT: "Use sua conta de trabalho da Microsoft (Microsoft 365), não uma conta pessoal.",
   SESSAO_DE_LOGIN_EXPIRADA: "O login demorou demais ou foi interrompido. Tente de novo.",
   LOGIN_CANCELADO: "Login cancelado.",
+  ACESSO_DESATIVADO: "Seu acesso foi desativado. Fale com o administrador da Dohko IA.",
   FALHA_NO_PROVEDOR: "Não foi possível falar com o provedor de login. Tente de novo.",
   PROVEDOR_NAO_CONFIGURADO: "Este login corporativo não está configurado neste servidor.",
 };
