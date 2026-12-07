@@ -1,0 +1,120 @@
+/* ==========================================================================
+   Dohko UI · Tema Padrão (layout do Dohko IA Online)
+   Carregue DEPOIS de dohko-ui.css e dohko-next.css. Junto com dohko-tema.js.
+   Menu lateral como o do Dohko IA Online:
+   - logo da Dohko centralizada no topo, com o nome do sistema e a versão embaixo;
+   - botão principal azul claro (pílula) + botão secundário com contorno logo abaixo;
+   - grupos com título em maiúsculas (ex.: OPERAÇÃO) e ícones coloridos em cada item;
+   - cartão branco opcional no menu (ex.: créditos, resumo);
+   - rodapé com a pessoa logada (avatar, nome, empresa) e botões de ícone (configurações, cores, sair).
+   Fundo azul claro, cartões brancos bem arredondados. Paleta "Cores" para cada pessoa escolher.
+   ========================================================================== */
+:root {
+  --dk-side-bg: #2E3A48; --nx-fundo: #D8E4EF;
+  --dk-side-text: #D5DCE3; --dk-side-dim: #B6BEC7; --dk-side-active: #9DCBF2;
+  --dk-side-line: rgba(213, 220, 227, 0.12);
+  /* cor do app (só no ícone do menu recolhido e no favicon) */
+  --dk-app-from: #F08A3C; --dk-app-to: #B24A17;
+}
+body.dk-page, .dk-main { background: var(--nx-fundo); }
+body.dk-page { font-family: var(--dk-font); color: var(--dk-text); }
+
+/* Botão principal: azul claro com texto escuro (como o "Novo chat") */
+.dk-btn--primary { background: var(--dk-side-active); border-color: var(--dk-side-active); color: var(--dk-text); box-shadow: none; }
+.dk-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dk-side-active) 82%, var(--dk-text)); box-shadow: none; }
+
+/* Topo do menu: logo centralizada + nome + versão */
+.dk-brand { flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px 14px; text-align: center; }
+.dk-brand-logo { height: 58px; width: auto; display: block; }
+.dk-brand .dk-side-name { font-size: 16px; font-weight: 600; text-align: center; white-space: normal; color: var(--dk-side-text); }
+.dk-brand .dk-versao { display: table; margin: 4px auto 0; padding: 2px 10px; border-radius: 8px; background: var(--dk-side-hover); color: var(--dk-side-dim); font-size: 12px; font-weight: 500; }
+.dk-brand .dk-side-logo { display: none; background: linear-gradient(135deg, var(--dk-app-from), var(--dk-app-to)); color: var(--dk-card); }
+.dk-sidebar.is-compact .dk-brand-logo, .dk-sidebar.is-compact .dk-brand .dk-side-name { display: none; }
+.dk-sidebar.is-compact .dk-brand .dk-side-logo { display: inline-flex; }
+.dk-sidebar.is-compact .dk-brand { padding: 2px 0 14px; }
+
+/* Botões do topo do menu: principal (pílula azul clara) e secundário (pílula com contorno) */
+.dk-side-acoes { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 10px; }
+.dk-side-acoes .dk-btn { width: 100%; min-height: 44px; justify-content: center; gap: 8px; border-radius: 999px; font-size: 15px; font-weight: 500; }
+.dk-side-acoes .dk-btn .dk-ic { width: 18px; height: 18px; }
+.dk-btn--contorno { background: transparent; border: 1px solid color-mix(in srgb, var(--dk-side-text) 38%, transparent); color: var(--dk-side-text); }
+.dk-btn--contorno:hover:not(:disabled) { background: var(--dk-side-hover); }
+.dk-sidebar.is-compact .dk-side-acoes { padding: 4px 0 10px; align-items: center; }
+.dk-sidebar.is-compact .dk-side-acoes .dk-btn { width: 44px; min-height: 44px; padding: 0; }
+
+/* Grupos do menu: título em maiúsculas, como ESPECIALISTAS / APPS no Dohko IA */
+.dk-sidebar .dk-side-group { padding: 18px 22px 6px; font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--dk-side-dim); }
+.dk-sidebar .dk-side-group:first-child { padding-top: 6px; }
+.dk-sidebar a.dk-side-item { text-decoration: none; }
+.dk-sidebar .dk-side-label { font-size: 15px; }
+
+/* Item atual do menu (com aria-current, além do .is-active do kit) */
+.dk-side-item[aria-current="page"]:not(.is-active) { color: var(--dk-side-active); }
+.dk-side-item[aria-current="page"]:not(.is-active)::before { content: ""; position: absolute; inset: 2px 8px 2px 4px; z-index: -1; border-radius: 999px;
+  background: color-mix(in srgb, var(--dk-nav-color, var(--dk-side-active)) 24%, transparent); }
+.dk-sidebar.is-compact .dk-side-item[aria-current="page"]::before { inset: 3px; border-radius: 12px; }
+
+/* Cartão branco dentro do menu (opcional), como o de Créditos */
+.dk-side-card { margin: 8px 14px; padding: 16px; border-radius: 24px; background: var(--dk-card); color: var(--dk-text); }
+.dk-side-card .dk-btn { width: 100%; justify-content: center; border-radius: 999px; }
+.dk-sidebar.is-compact .dk-side-card { display: none; }
+
+/* Rodapé: pessoa logada */
+.dk-side-user { display: flex; align-items: center; gap: 10px; padding: 10px 14px 6px; min-width: 0; }
+.dk-side-avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px; background: var(--nx-cont); color: var(--nx-cont-txt); font-size: 16px; font-weight: 600; }
+.dk-side-user-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dk-side-user-txt b { color: var(--dk-side-text); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-side-user-txt small { color: var(--dk-side-dim); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-side-user-acao { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--dk-side-dim); cursor: pointer; }
+.dk-side-user-acao:hover { background: var(--dk-side-hover); color: var(--dk-side-text); }
+.dk-side-user-acao .dk-ic { width: 18px; height: 18px; }
+.dk-side-user-acao[data-aviso]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 999px; background: var(--dk-error); }
+.dk-sidebar.is-compact .dk-side-user { flex-direction: column; padding: 10px 0 6px; }
+.dk-sidebar.is-compact .dk-side-user-txt { display: none; }
+.dk-sidebar .dk-side-bottom .dk-side-toggle { border-color: transparent; background: transparent; min-height: 34px; color: var(--dk-side-dim); }
+.dk-sidebar .dk-side-bottom .dk-side-toggle:hover { background: var(--dk-side-hover); }
+
+@media (max-width: 720px) {
+  .dk-brand-logo, .dk-brand .dk-side-name, .dk-side-card, .dk-side-user-txt { display: none; }
+  .dk-brand .dk-side-logo { display: inline-flex; }
+  .dk-side-acoes { padding: 4px 0 10px; align-items: center; }
+  .dk-side-acoes .dk-btn { width: 44px; padding: 0; }
+  .dk-side-user { flex-direction: column; padding: 10px 0 6px; }
+}
+
+/* Menu com cor viva ou clara (escolhida na paleta): ícones na cor do texto e destaque neutro, como no Mac */
+:is(.dk-menu-vivo, .dk-menu-claro) .dk-side-icon { color: var(--dk-side-text); }
+:is(.dk-menu-vivo, .dk-menu-claro) :is(.dk-side-item.is-active, .dk-side-item[aria-current="page"])::before { background: color-mix(in srgb, var(--dk-side-text) 20%, transparent); }
+:is(.dk-menu-vivo, .dk-menu-claro) :is(.dk-side-item.is-active, .dk-side-item[aria-current="page"]) { color: var(--dk-side-text); font-weight: 600; }
+:is(.dk-menu-vivo, .dk-menu-claro) .dk-brand .dk-versao { background: color-mix(in srgb, var(--dk-side-text) 16%, transparent); color: var(--dk-side-text); }
+:is(.dk-menu-vivo, .dk-menu-claro) .dk-btn--primary { background: var(--dk-card); border-color: var(--dk-card); }
+
+
+/* Largura do menu como no Dohko IA */
+@media (min-width: 721px) { .dk-sidebar:not(.is-compact) { width: 280px; } }
+
+/* Linha de ferramentas no fim do menu: Cores e Recolher lado a lado */
+.dk-side-ferramentas { display: flex; gap: 4px; padding: 0 10px; }
+.dk-side-ferramentas .dk-side-toggle { flex: 1; margin: 4px 0 0; }
+.dk-sidebar.is-compact .dk-side-ferramentas { flex-direction: column; align-items: center; padding: 0; }
+.dk-sidebar.is-compact .dk-side-ferramentas .dk-side-toggle { flex: none; width: 44px; }
+@media (max-width: 720px) { .dk-side-ferramentas { flex-direction: column; align-items: center; padding: 0; } }
+
+/* Paleta de cores */
+.dk-paleta { position: fixed; z-index: 60; width: 316px; padding: 16px; border-radius: 24px; background: var(--dk-card); color: var(--dk-text); box-shadow: var(--nx-elev2); font-family: var(--dk-font); }
+.dk-paleta[hidden] { display: none; }
+.dk-paleta-topo { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 15px; }
+.dk-paleta-x { display: inline-flex; padding: 6px; border: 0; border-radius: 999px; background: transparent; color: var(--dk-text-muted); cursor: pointer; }
+.dk-paleta-x:hover { background: var(--nx-cont); }
+.dk-paleta-g { margin-bottom: 12px; }
+.dk-paleta-g > b { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--dk-text-muted); }
+.dk-paleta-cores { display: flex; flex-wrap: wrap; gap: 8px; }
+.dk-cor { width: 28px; height: 28px; padding: 0; border-radius: 999px; border: 1px solid var(--dk-border-strong); background: var(--dk-cor); cursor: pointer; }
+.dk-cor[aria-checked="true"] { outline: 3px solid var(--dk-primary); outline-offset: 2px; }
+.dk-cor:focus-visible { box-shadow: var(--dk-focus-ring); }
+.dk-cor-outra { position: relative; display: inline-flex; align-items: center; justify-content: center; background: var(--dk-card); color: var(--dk-text-muted); border-style: dashed; overflow: hidden; }
+.dk-cor-outra .dk-ic { width: 16px; height: 16px; pointer-events: none; }
+.dk-cor-livre { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.dk-cor-outra:focus-within { box-shadow: var(--dk-focus-ring); }
+.dk-paleta-padrao { width: 100%; justify-content: center; }
+.dk-paleta-nota { margin: 8px 0 0; font-size: 12px; color: var(--dk-text-muted); text-align: center; }

@@ -3,6 +3,7 @@ import type { ConvSummary, ExpertSummary, Me } from "../api";
 import { api, fmt } from "../api";
 import { isPlainClick, routePath } from "../ui/router";
 import { InstallButton } from "../install/InstallApp";
+import { CoresButton } from "../ui/CoresButton";
 import { Icon, iconForEmoji } from "../dohko/Icon";
 
 const EXPERTS_SHOWN = 3;
@@ -229,6 +230,7 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
           )}
         </div>
         <div className="user-actions">
+          <CoresButton />
           <button className="link small" onClick={onPassword} title="Trocar a senha" aria-label="Trocar a senha"><Icon name="key" /></button>
           <button className="link small" onClick={onLogout} title="Sair" aria-label="Sair"><Icon name="log-out" /></button>
         </div>

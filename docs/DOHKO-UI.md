@@ -27,6 +27,11 @@ vermelho = falhou. Todo texto com contraste AA (4,5:1 ou mais). Nenhuma cor solt
 | Botão de WhatsApp | `--dk-whatsapp-btn` | `--zap` | `#0E8048` | `#0E8048` |
 | Gráficos | `--dk-viz-1…6`, `--dk-viz-ord-1…4` | — | ver `dohko-ui.css` | ver `dohko-ui.css` |
 
+- **Paleta "Cores"** (padrão `dohko-ui-padrao`): botão de sol no rodapé do menu, ao lado de "Trocar a senha" e "Sair".
+  Cada pessoa escolhe a cor do menu (12 cores, padrão ardósia `#2E3A48`) e do fundo (12 tons claros, padrão `#D8E4EF`),
+  ou qualquer cor no "+". Fica salvo só no navegador (`dk-cor-menu`, `dk-cor-fundo`). Menu em cor viva ganha texto branco,
+  menu claro ganha texto escuro (`data-dk-menu` no `<html>`), e fundo escuro demais é clareado. Código em `web/src/ui/cores.ts`
+  (aplicado em `main.tsx` antes do primeiro desenho) e `web/src/ui/CoresButton.tsx`; estilos `.dk-paleta` vêm de `dohko/dohko-tema.css`.
 - **Interface da Dohko IA**: tokens do kit (cópia em `web/src/dohko`, não edite à mão). Escuro só com `data-theme="dark"` no `<html>`.
 - **Apps do construtor** (modelos prontos e apps gerados): fonte única em `src/app-templates/palette.ts`. O CSS dos
   modelos e a instrução do construtor (`BUILDER_SYSTEM`) saem dali. A cor do negócio (`CONFIG.cor`) troca só `--cor` e

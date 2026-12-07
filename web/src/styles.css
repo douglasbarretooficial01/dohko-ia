@@ -18,9 +18,7 @@
   --danger: var(--dk-error);
   --radius: 20px;
   --font: var(--dk-font);
-  /* Cor da Dohko IA: só no ícone do app e no favicon (regra do kit) */
-  --dk-app-from: #F28C38;
-  --dk-app-to: #D9552E;
+  /* Cor da Dohko IA: só no ícone do app e no favicon (regra do kit). --dk-app-from/to vêm de dohko/dohko-tema.css */
   --dk-app-glow: rgba(232, 112, 42, 0.25);
   color-scheme: light;
 }
@@ -130,13 +128,26 @@ a { color: var(--action); }
 /* ---------- layout: barra lateral escura do kit + área principal ---------- */
 .shell { display: grid; grid-template-columns: 280px 1fr; height: 100%; }
 .sidebar {
-  background: var(--dk-side-bg); color: var(--dk-side-text); display: flex; flex-direction: column;
+  --side-strong: var(--dk-card); /* texto em destaque (marca, item atual, hover) */
+  background: var(--dk-cor-menu, var(--dk-side-bg)); color: var(--dk-side-text); display: flex; flex-direction: column;
   padding: 16px 12px; gap: 14px; min-height: 0;
 }
-.sidebar .brand { padding: 2px 6px 4px; color: var(--dk-card); }
+.sidebar .brand { padding: 2px 6px 4px; color: var(--side-strong); }
 .sidebar .muted { color: var(--dk-side-dim); }
 .sidebar .link { color: var(--dk-side-dim); }
-.sidebar .link:hover { color: var(--dk-card); background: var(--dk-side-hover); }
+.sidebar .link:hover { color: var(--side-strong); background: var(--dk-side-hover); }
+/* Paleta "Cores" (ui/cores.ts): menu em cor viva = texto branco; menu claro = texto escuro (regras do dohko-tema) */
+html[data-dk-menu="vivo"] .sidebar {
+  --dk-side-text: var(--dk-card); --dk-side-dim: color-mix(in srgb, var(--dk-card) 86%, transparent);
+  --dk-side-active: var(--dk-card); --dk-side-hover: color-mix(in srgb, var(--dk-card) 14%, transparent);
+}
+html[data-dk-menu="claro"] .sidebar {
+  --side-strong: var(--dk-title); --dk-side-text: var(--dk-title); --dk-side-dim: color-mix(in srgb, var(--dk-title) 78%, transparent);
+  --dk-side-active: var(--dk-title); --dk-side-hover: color-mix(in srgb, var(--dk-title) 8%, transparent);
+}
+html[data-dk-menu] .sidebar .btn.primary { background: var(--dk-card); color: var(--dk-navy); }
+html[data-dk-menu] .sidebar .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dk-navy) 8%, var(--dk-card)); }
+html[data-dk-menu] .conv.active { background: color-mix(in srgb, var(--dk-side-text) 20%, transparent); font-weight: 600; }
 .new-buttons { display: grid; gap: 8px; }
 .sidebar .btn.primary { background: var(--dk-side-active); color: var(--dk-navy); }
 .sidebar .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dk-card) 14%, var(--dk-side-active)); }
@@ -147,20 +158,20 @@ a { color: var(--action); }
 .side-search input::placeholder { color: var(--dk-side-dim); }
 .side-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dk-side-active) 55%, transparent); }
 .more-link { width: 100%; background: none; border: 0; font: inherit; color: var(--dk-side-dim); text-align: left; min-height: 34px; }
-.more-link:hover { color: var(--dk-card); }
+.more-link:hover { color: var(--side-strong); }
 .conv-list { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-color: color-mix(in srgb, var(--dk-side-text) 30%, transparent) transparent; }
 .section { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dk-side-dim); padding: 14px 10px 6px; }
 .conv { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 12px; cursor: pointer; color: var(--dk-side-text); }
 .conv:has(> .conv-main) { padding: 0 6px 0 0; }
 .conv-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 0 8px 10px; }
 .conv:hover { background: var(--dk-side-hover); }
-.conv.active { background: color-mix(in srgb, var(--dk-side-active) 18%, transparent); color: var(--dk-card); }
+.conv.active { background: color-mix(in srgb, var(--dk-side-active) 18%, transparent); color: var(--side-strong); }
 .conv.active .conv-emoji { color: var(--dk-side-active); }
 .conv-title { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
 .conv .tag { background: transparent; border-color: color-mix(in srgb, var(--dk-side-text) 30%, transparent); color: var(--dk-side-dim); }
 .conv-del { visibility: hidden; display: grid; place-items: center; width: 28px; height: 28px; background: none; border: 0; border-radius: 999px; color: var(--dk-side-dim); padding: 0; }
 .conv:hover .conv-del, .conv-del:focus-visible { visibility: visible; }
-.conv-del:hover { color: var(--dk-card); background: var(--dk-side-hover); }
+.conv-del:hover { color: var(--side-strong); background: var(--dk-side-hover); }
 
 .credit-card { background: var(--dk-card); color: var(--dk-text); border-radius: 20px; padding: 14px; display: grid; gap: 8px; box-shadow: var(--nx-elev1); }
 .credit-card .muted { color: var(--dk-text-muted); }
@@ -175,7 +186,7 @@ a { color: var(--action); }
 .password-modal { width: min(440px, 100%); display: grid; gap: 14px; }
 .password-modal label { display: grid; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .user-info { flex: 1; display: grid; line-height: 1.25; min-width: 0; }
-.user-info strong { color: var(--dk-card); }
+.user-info strong { color: var(--side-strong); }
 .user-info strong, .user-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
@@ -346,7 +357,7 @@ a { color: var(--action); }
 
 /* ---------- painel ---------- */
 .admin-link { display: flex; align-items: center; gap: 8px; min-height: 40px; background: none; border: 0; border-radius: 12px; padding: 8px 10px; text-align: left; font-size: 13px; color: var(--dk-side-text); }
-.admin-link:hover { background: var(--dk-side-hover); color: var(--dk-card); }
+.admin-link:hover { background: var(--dk-side-hover); color: var(--side-strong); }
 .admin { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .admin-body { flex: 1; overflow-y: auto; padding: 20px; display: grid; gap: 16px; align-content: start; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }

@@ -9,7 +9,7 @@ export type IconName =
   | "chevron-down" | "plus" | "more" | "download" | "upload" | "help" | "info" | "wallet" | "package" | "receipt"
   | "scale" | "graduation-cap" | "heart-pulse" | "building" | "id-card" | "flag" | "calendar" | "calculator" | "log-out"
   | "circle-dot" | "minus" | "star" | "arrow-right" | "stop" | "badge-check" | "life-buoy" | "inbox" | "folder" | "pie" | "trending-up"
-  | "stethoscope" | "briefcase" | "phone" | "mail" | "tag" | "lightbulb" | "handshake" | "landmark" | "book-open";
+  | "stethoscope" | "briefcase" | "phone" | "mail" | "tag" | "lightbulb" | "handshake" | "landmark" | "book-open" | "sun";
 
 type Size = "sm" | "md" | "lg" | "xl";
 
