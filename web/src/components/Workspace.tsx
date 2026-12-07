@@ -236,8 +236,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
             onActivity();
           },
           onError: (d) => {
-            patch((m) => ({ ...m, streaming: false }));
-            setNotice({ kind: "error", text: d.message ?? "Algo deu errado. Nenhum crédito foi cobrado." });
+            // a pergunta já está salva no servidor; com o aviso salvo também, ele fica no lugar da resposta
+            if (d.messageId) patch((m) => ({ ...m, id: d.messageId!, content: m.content || (d.message ?? ""), failed: !m.content, credits: m.content ? m.credits : null, streaming: false }));
+            else patch((m) => ({ ...m, streaming: false }));
+            if (!d.messageId) setNotice({ kind: "error", text: d.message ?? "Algo deu errado. Nenhum crédito foi cobrado." });
+            if (isFirst) onTitle(content.replace(/\s+/g, " ").slice(0, 60));
+            onActivity();
           },
         },
         ac.signal,
@@ -312,8 +316,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
             onActivity();
           },
           onError: (d) => {
-            patch((m) => ({ ...m, streaming: false }));
-            setNotice({ kind: "error", text: d.message ?? "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
+            if (d.messageId) patch((m) => ({ ...m, id: d.messageId!, content: m.content || (d.message ?? ""), failed: !m.content, credits: m.content ? m.credits : null, streaming: false }));
+            else {
+              patch((m) => ({ ...m, streaming: false }));
+              setNotice({ kind: "error", text: d.message ?? "Não consegui consertar o app agora. Nenhum crédito foi cobrado." });
+            }
+            onActivity();
           },
         },
         ac.signal,
@@ -398,7 +406,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           </div>
         )}
         {messages.map((m) => (
-          <div key={m.id} className={`msg ${m.role}`}>
+          <div key={m.id} className={`msg ${m.role}${m.failed ? " failed" : ""}`}>
             {m.role === "assistant" ? (
               <>
                 {m.content ? (
@@ -412,7 +420,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
                 )}
                 {m.attachments && m.attachments.some((a) => a.kind === "image") && <GeneratedImages images={m.attachments.filter((a) => a.kind === "image")} />}
                 {m.sources && m.sources.length > 0 && <MessageSources sources={m.sources} />}
-                {(m.modelLabel || m.model || m.credits != null) && (
+                {!m.failed && (m.modelLabel || m.model || m.credits != null) && (
                   <div className="msg-meta">
                     <span>
                       {m.modelLabel ?? modelLabel(models, m.model)}
