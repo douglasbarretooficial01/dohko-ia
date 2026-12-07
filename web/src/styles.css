@@ -142,6 +142,12 @@ a { color: var(--action); }
 .sidebar .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--dk-card) 14%, var(--dk-side-active)); }
 .sidebar .btn.ghost { border-color: color-mix(in srgb, var(--dk-side-text) 35%, transparent); color: var(--dk-side-text); }
 .sidebar .btn.ghost:hover:not(:disabled) { background: var(--dk-side-hover); }
+.side-search { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; padding: 0 12px; height: 38px; border-radius: 12px; background: var(--dk-side-hover); color: var(--dk-side-dim); }
+.side-search input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--dk-side-text); font: inherit; font-size: 14px; padding: 0; }
+.side-search input::placeholder { color: var(--dk-side-dim); }
+.side-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dk-side-active) 55%, transparent); }
+.more-link { width: 100%; background: none; border: 0; font: inherit; color: var(--dk-side-dim); text-align: left; min-height: 34px; }
+.more-link:hover { color: var(--dk-card); }
 .conv-list { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-color: color-mix(in srgb, var(--dk-side-text) 30%, transparent) transparent; }
 .section { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dk-side-dim); padding: 14px 10px 6px; }
 .conv { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 12px; cursor: pointer; color: var(--dk-side-text); }

@@ -70,6 +70,8 @@ export interface ConvSummary {
   expert_id?: string | null;
   expert_emoji?: string | null;
   expert_name?: string | null;
+  /** false = conversa criada sem nenhuma pergunta ainda (a lateral esconde, menos a aberta). */
+  has_messages?: boolean;
 }
 export interface AppTemplate {
   key: string;
@@ -289,7 +291,8 @@ export const api = {
   logout: () => req("POST", "/api/auth/logout"),
   models: () => req<{ auto: { id: string; label: string; description: string }; models: ModelInfo[]; images?: ImagesInfo }>("GET", "/api/models"),
   plans: () => req<Plan[]>("GET", "/api/plans"),
-  conversations: () => req<ConvSummary[]>("GET", "/api/conversations"),
+  /** Com q: busca no título e nas perguntas feitas. */
+  conversations: (q?: string) => req<ConvSummary[]>("GET", `/api/conversations${q ? `?q=${encodeURIComponent(q)}` : ""}`),
   createConversation: (kind: "chat" | "build", expertId?: string) => req<ConvSummary>("POST", "/api/conversations", { kind, expertId }),
   conversation: (id: string) => req<Conversation>("GET", `/api/conversations/${id}`),
   appTemplates: () => req<AppTemplate[]>("GET", "/api/app-templates"),

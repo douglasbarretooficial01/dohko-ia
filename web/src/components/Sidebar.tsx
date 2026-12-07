@@ -1,8 +1,26 @@
+import { useEffect, useState } from "react";
 import type { ConvSummary, ExpertSummary, Me } from "../api";
-import { fmt } from "../api";
+import { api, fmt } from "../api";
 import { isPlainClick, routePath } from "../ui/router";
 import { InstallButton } from "../install/InstallApp";
 import { Icon, iconForEmoji } from "../dohko/Icon";
+
+const EXPERTS_SHOWN = 3;
+const APPS_SHOWN = 5;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Agrupa as conversas pela data da última pergunta (horário local), como no ChatGPT. */
+export function groupByDate(convs: ConvSummary[], now = new Date()): { label: string; items: ConvSummary[] }[] {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const labels = ["Hoje", "Ontem", "Últimos 7 dias", "Últimos 30 dias", "Mais antigas"];
+  const groups = labels.map((label) => ({ label, items: [] as ConvSummary[] }));
+  for (const c of convs) {
+    const t = c.updated_at ? new Date(c.updated_at).getTime() : now.getTime();
+    const i = t >= today ? 0 : t >= today - DAY ? 1 : t >= today - 6 * DAY ? 2 : t >= today - 29 * DAY ? 3 : 4;
+    groups[i].items.push(c);
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
 
 interface Props {
   me: Me;
@@ -26,9 +44,37 @@ interface Props {
 }
 
 export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHover, adminActive, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
-  const chats = convs.filter((c) => c.kind === "chat");
-  const apps = convs.filter((c) => c.kind === "build");
+  // conversa criada sem pergunta nenhuma não aparece na lista (só enquanto está aberta)
+  const visible = (c: ConvSummary) => c.has_messages !== false || c.id === activeId;
+  const chats = convs.filter((c) => c.kind === "chat" && visible(c));
+  const apps = convs.filter((c) => c.kind === "build" && (visible(c) || c.artifact_version > 0));
   const b = me.balance;
+
+  // busca nas conversas: título e perguntas feitas (no servidor, com uma pequena espera enquanto digita)
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<ConvSummary[] | null>(null);
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setFound(null);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      api
+        .conversations(q)
+        .then((r) => live && setFound(r))
+        .catch(() => live && setFound([]));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query]);
+
+  const [allApps, setAllApps] = useState(false);
+  const shownApps = allApps ? apps : apps.filter((c, i) => i < APPS_SHOWN || c.id === activeId);
+  const shownExperts = experts.slice(0, EXPERTS_SHOWN);
 
   const Item = ({ c }: { c: ConvSummary }) => (
     <div className={`conv ${c.id === activeId ? "active" : ""}`} title={c.title}>
@@ -74,29 +120,67 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
         <button className="btn ghost" onClick={() => onNew("build")}><Icon name="zap" /> Novo app</button>
       </div>
 
+      <label className="side-search">
+        <Icon name="search" size="sm" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+          placeholder="Buscar nas conversas"
+          aria-label="Buscar nas conversas"
+        />
+      </label>
+
       <div className="conv-list">
         <div className="section section-row">
           <span>Especialistas</span>
           <button className="link small" onClick={onExperts}>{experts.length ? "gerenciar" : <><Icon name="plus" size="sm" /> criar</>}</button>
         </div>
-        {experts.slice(0, 6).map((e) => (
+        {shownExperts.map((e) => (
           <div key={e.id} className="conv" onClick={() => onExpertChat(e.id)} title={`Nova conversa com ${e.name}`}>
             <span className="conv-emoji"><Icon name={iconForEmoji(e.emoji)} /></span>
             <span className="conv-title">{e.name}</span>
           </div>
         ))}
+        {experts.length > EXPERTS_SHOWN && (
+          <button className="conv more-link small" onClick={onExperts}>Ver todos os especialistas ({experts.length})</button>
+        )}
         {experts.length === 0 && (
           <button className="expert-cta" onClick={onExperts}>Crie assistentes com as instruções e os documentos da sua empresa</button>
         )}
-        {apps.length > 0 && (
+        {found ? (
           <>
-            <div className="section">Apps</div>
-            {apps.map((c) => <Item key={c.id} c={c} />)}
+            <div className="section">Resultados da busca</div>
+            {found.length === 0 && <div className="muted small pad">Nada encontrado.</div>}
+            {found.map((c) => <Item key={c.id} c={c} />)}
+          </>
+        ) : (
+          <>
+            {chats.length === 0 && (
+              <>
+                <div className="section">Conversas</div>
+                <div className="muted small pad">Nenhuma conversa ainda.</div>
+              </>
+            )}
+            {/* últimas perguntas, como no ChatGPT: Hoje, Ontem, Últimos 7 dias… */}
+            {groupByDate(chats).map((g) => (
+              <div key={g.label} role="group" aria-label={g.label}>
+                <div className="section">{g.label}</div>
+                {g.items.map((c) => <Item key={c.id} c={c} />)}
+              </div>
+            ))}
+            {apps.length > 0 && (
+              <>
+                <div className="section">Apps</div>
+                {shownApps.map((c) => <Item key={c.id} c={c} />)}
+                {apps.length > shownApps.length && (
+                  <button className="conv more-link small" onClick={() => setAllApps(true)}>Ver todos os apps ({apps.length})</button>
+                )}
+              </>
+            )}
           </>
         )}
-        <div className="section">Conversas</div>
-        {chats.length === 0 && <div className="muted small pad">Nenhuma conversa ainda.</div>}
-        {chats.map((c) => <Item key={c.id} c={c} />)}
       </div>
 
       <div className="side-links">

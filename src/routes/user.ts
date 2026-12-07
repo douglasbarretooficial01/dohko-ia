@@ -399,14 +399,23 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
   };
 
+  // Lateral (como no ChatGPT): conversas mais recentes primeiro. Conversa vazia ("Novo chat" sem pergunta) some da lista
+  // depois de 1 dia, para não empurrar as perguntas de verdade para baixo. Com q: busca no título e nas perguntas.
   app.get("/api/conversations", async (req) => {
-    const { kind } = z.object({ kind: z.enum(["chat", "build"]).optional() }).parse(req.query);
+    const { kind, q } = z
+      .object({ kind: z.enum(["chat", "build"]).optional(), q: z.string().trim().max(100).optional() })
+      .parse(req.query);
+    const term = q ? `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%` : null;
     const r = await pool.query(
-      `select c.id, c.kind, c.title, c.artifact_version, c.updated_at, c.expert_id, e.emoji as expert_emoji, e.name as expert_name
+      `select c.id, c.kind, c.title, c.artifact_version, c.updated_at, c.expert_id, e.emoji as expert_emoji, e.name as expert_name,
+              exists (select 1 from messages m where m.conversation_id = c.id) as has_messages
        from conversations c left join experts e on e.id = c.expert_id
        where c.workspace_id = $1 and c.user_id = $2 and ($3::text is null or c.kind = $3)
-       order by c.updated_at desc limit 100`,
-      [req.session!.wid, req.session!.uid, kind ?? null],
+         and (exists (select 1 from messages m where m.conversation_id = c.id) or c.artifact_version > 0 or c.updated_at > now() - interval '1 day')
+         and ($4::text is null or c.title ilike $4
+              or exists (select 1 from messages m where m.conversation_id = c.id and m.role = 'user' and m.content ilike $4))
+       order by c.updated_at desc limit $5`,
+      [req.session!.wid, req.session!.uid, kind ?? null, term, term ? 50 : 200],
     );
     return r.rows;
   });
