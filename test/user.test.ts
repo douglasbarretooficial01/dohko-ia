@@ -265,6 +265,20 @@ describe.skipIf(!DB)("app do usuário (/api)", () => {
     expect(r.statusCode).toBe(404);
   });
 
+  it("lateral: busca nas perguntas e esconde conversa vazia antiga", async () => {
+    const q = (await call("GET", `/api/conversations?q=${encodeURIComponent("QUEM é")}`)).json();
+    expect(q.map((c: any) => c.id)).toEqual([chatId]); // achou pela pergunta "oi, quem é você?"
+    expect(q[0].has_messages).toBe(true);
+    expect((await call("GET", "/api/conversations?q=nada%25disso")).json()).toEqual([]); // % é texto, não curinga
+
+    const empty = (await call("POST", "/api/conversations", { kind: "chat" })).json().id;
+    const fresh = (await call("GET", "/api/conversations")).json().find((c: any) => c.id === empty);
+    expect(fresh.has_messages).toBe(false); // recém-criada ainda aparece (o front esconde, menos a aberta)
+    await pool.query("update conversations set updated_at = now() - interval '2 days' where id = $1", [empty]);
+    expect((await call("GET", "/api/conversations")).json().some((c: any) => c.id === empty)).toBe(false);
+    await call("DELETE", `/api/conversations/${empty}`);
+  });
+
   it("lista, renomeia e apaga conversas", async () => {
     const list = (await call("GET", "/api/conversations")).json();
     expect(list.length).toBe(2);
