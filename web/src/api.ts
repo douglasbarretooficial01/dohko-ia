@@ -12,7 +12,8 @@ export interface Plan {
   interval: "month" | "year";
   tierCredits: number;
   topupPriceBRL: number | null;
-  tier: "free" | "pro" | "business";
+  tier: "free" | "basic" | "pro" | "business" | "enterprise";
+  legacy?: boolean;
 }
 export interface WorkspaceRef {
   id: string;
