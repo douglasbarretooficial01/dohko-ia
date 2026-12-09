@@ -187,6 +187,10 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
       if (!workspace_id || !plan_id) return { ignored: "assinatura_sem_metadata" };
       const plan = PLANS[plan_id];
       if (!plan) return { ignored: "plano_desconhecido" };
+      // Fatura proporcional de troca de plano: entra só a diferença de créditos (sem isso cada troca
+      // somava o plano novo inteiro por cima do anterior). 1ª cobrança e renovações dão o plano inteiro.
+      const isChange = (invoice as { billing_reason?: string }).billing_reason === "subscription_update";
+      const before = isChange ? (await d.pool.query("select plan_id from workspaces where id = $1", [workspace_id])).rows[0]?.plan_id ?? null : null;
       if (plan.interval === "year") {
         // anual: libera o 1º mês agora e agenda os outros 11 (jobs.ts)
         const periodEnd = invoice.lines?.data?.[0]?.period?.end;
@@ -202,8 +206,9 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
           subId,
         ]);
       }
-      await d.engine.grantPlanCycle(workspace_id, plan_id, invoice.id!);
-      await audit(d.pool, workspace_id, null, "plan.paid", plan_id, { invoice: invoice.id });
+      if (isChange) await d.engine.grantPlanChange(workspace_id, before, plan_id, invoice.id!);
+      else await d.engine.grantPlanCycle(workspace_id, plan_id, invoice.id!);
+      await audit(d.pool, workspace_id, null, "plan.paid", plan_id, { invoice: invoice.id, change: isChange ? before : undefined });
       return { granted: "plan", workspace_id, plan_id };
     }
     // Recarga avulsa paga

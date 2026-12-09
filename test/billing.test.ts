@@ -47,8 +47,8 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
     const payload = JSON.stringify(event);
     return app.inject({ method: "POST", url: "/webhooks/stripe", headers: { "content-type": "application/json", "stripe-signature": real.webhooks.generateTestHeaderString({ payload, secret: WH }) }, payload });
   };
-  const paid = (invoiceId: string, subId: string, periodEnd?: number) =>
-    webhook({ id: `evt_${invoiceId}`, object: "event", type: "invoice.paid", data: { object: { id: invoiceId, object: "invoice", parent: { subscription_details: { subscription: subId } }, lines: { data: [{ period: { end: periodEnd } }] } } } });
+  const paid = (invoiceId: string, subId: string, periodEnd?: number, billingReason = "subscription_cycle") =>
+    webhook({ id: `evt_${invoiceId}`, object: "event", type: "invoice.paid", data: { object: { id: invoiceId, object: "invoice", billing_reason: billingReason, parent: { subscription_details: { subscription: subId } }, lines: { data: [{ period: { end: periodEnd } }] } } } });
   const balance = async () => (await call("GET", "/api/me")).json().balance.general;
 
   beforeAll(async () => {
@@ -125,12 +125,24 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
 
     // Stripe confirma o pagamento da troca → plano mensal, créditos do novo plano, agenda anual limpa
     subs.set("sub_a", { ...subs.get("sub_a"), metadata: { workspace_id: wid, plan_id: "business" } });
-    await paid("in_a2", "sub_a");
+    await paid("in_a2", "sub_a", undefined, "subscription_update");
     const me = (await call("GET", "/api/me")).json();
     expect(me.workspace.planId).toBe("business");
-    expect(me.balance.general).toBe(570);
+    expect(me.balance.general).toBe(460); // 330 + só a diferença (240 − 110), não o Business inteiro
+    await paid("in_a2", "sub_a", undefined, "subscription_update"); // Stripe reenviou o evento
+    expect(await balance()).toBe(460);
     const w = (await pool.query("select next_plan_grant_at from workspaces where id = $1", [wid])).rows[0];
     expect(w.next_plan_grant_at).toBeNull();
+  });
+
+  it("rebaixar de plano no meio do ciclo não dá créditos; a renovação seguinte dá o plano inteiro", async () => {
+    await call("POST", "/api/billing/change", { planId: "basic" });
+    subs.set("sub_a", { ...subs.get("sub_a"), metadata: { workspace_id: wid, plan_id: "basic" } });
+    await paid("in_down", "sub_a", undefined, "subscription_update");
+    expect((await call("GET", "/api/me")).json().workspace.planId).toBe("basic");
+    expect(await balance()).toBe(460);
+    await paid("in_renova", "sub_a"); // renovação mensal (subscription_cycle)
+    expect(await balance()).toBe(510);
   });
 
   it("troca de plano reativa o produto fixo se ele foi arquivado no painel do Stripe", async () => {

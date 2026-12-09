@@ -43,6 +43,18 @@ export class CreditEngine {
     return this.grant(workspaceId, "plan", plan.monthlyCredits, addMonths(this.clock(), CONFIG.planCreditTtlMonths), `invoice:${invoiceId}`);
   }
 
+  /**
+   * Troca de plano no meio do ciclo: só a diferença de créditos entre o plano novo e o anterior
+   * (rebaixar não dá nada). Idempotente pela fatura proporcional da troca.
+   */
+  grantPlanChange(workspaceId: string, fromPlanId: string | null, toPlanId: string, invoiceId: string) {
+    const to = PLANS[toPlanId];
+    if (!to) throw new Error(`PLANO_INEXISTENTE: ${toPlanId}`);
+    const diff = Math.max(0, to.monthlyCredits - (PLANS[fromPlanId ?? ""]?.monthlyCredits ?? 0));
+    if (diff === 0) return Promise.resolve(null);
+    return this.grant(workspaceId, "plan", diff, addMonths(this.clock(), CONFIG.planCreditTtlMonths), `invoice:${invoiceId}`);
+  }
+
   /** Liberação mensal de um plano anual (idempotente por workspace + mês). */
   grantPlanMonth(workspaceId: string, planId: string, monthKey: string) {
     const plan = PLANS[planId];
