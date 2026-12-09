@@ -20,6 +20,7 @@ import { userRoutes } from "./routes/user.js";
 import { integrationRoutes } from "./routes/integrations.js";
 import { appDataPublicRoutes } from "./routes/appdata.js";
 import { injectSdk, sdkTags } from "./sdk/source.js";
+import { hostingActive } from "./hosting.js";
 import type { Mailer } from "./mail.js";
 import type { SsoProviderConfig } from "./routes/sso.js";
 import type { StatusItem } from "./config-status.js";
@@ -51,6 +52,8 @@ export interface AppDeps {
   configStatus?: () => StatusItem[];
   /** Modelos de geração de imagem no chat (padrão: DEFAULT_IMAGE_MODELS). */
   imageCatalog?: ImageCatalog;
+  /** fetch usado para falar com o GitHub (os testes trocam por um falso). */
+  githubFetch?: typeof fetch;
 }
 
 /** Rotas internas (agentes/serviços da Dohko) — exigem x-api-key. */
@@ -234,6 +237,7 @@ export function buildApp(d: AppDeps) {
       ssoProviders: d.ssoProviders,
       configStatus: d.configStatus,
       imageCatalog: d.imageCatalog,
+      githubFetch: d.githubFetch,
     });
   });
 
@@ -245,7 +249,7 @@ export function buildApp(d: AppDeps) {
 
   app.get("/p/:slug", async (req, reply) => {
     const { slug } = z.object({ slug: z.string().max(80) }).parse(req.params);
-    const r = await d.pool.query("select published_html from conversations where published_slug = $1", [slug]);
+    const r = await d.pool.query("select published_html, hosting_paid_until from conversations where published_slug = $1", [slug]);
     reply
       .header("content-security-policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
       .header("x-content-type-options", "nosniff")
@@ -255,6 +259,12 @@ export function buildApp(d: AppDeps) {
       return reply
         .code(404)
         .send(`<!DOCTYPE html><meta charset="utf-8"><title>App não encontrado</title><body style="font-family:'Open Sans',system-ui,sans-serif;background:#F3F3F6;color:#191C1E;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>App não encontrado</h1><p>Este link não existe ou foi despublicado.</p><a style="color:#256489" href="/">Criar o seu com a Dohko IA</a></div>`);
+    }
+    if (!hostingActive(r.rows[0])) {
+      return reply
+        .code(402)
+        .header("cache-control", "no-store")
+        .send(`<!DOCTYPE html><meta charset="utf-8"><title>App fora do ar</title><body style="font-family:'Open Sans',system-ui,sans-serif;background:#F3F3F6;color:#191C1E;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h1>App fora do ar</h1><p>A hospedagem deste app não está ativa. Se ele é seu, renove a hospedagem na Dohko IA.</p><a style="color:#256489" href="/">Abrir a Dohko IA</a></div>`);
     }
     const html = injectSdk(r.rows[0].published_html, sdkTags(`/apps/live/${slug}`, "live"));
     return reply.header("cache-control", "public, max-age=60").send(html);

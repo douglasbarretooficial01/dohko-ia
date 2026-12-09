@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { CONFIG } from "../src/credits/config.js";
 import { CreditEngine } from "../src/credits/engine.js";
 import { PostgresRepo } from "../src/credits/pg-repo.js";
 import { migrate } from "../src/db/migrate.js";
@@ -9,6 +10,9 @@ import { createPool } from "../src/db/pool.js";
 import { ModelCatalog } from "../src/llm/models.js";
 import { MockProvider, msgText, type ChatMsg, type LLMProvider } from "../src/llm/provider.js";
 import { extract, slugify } from "../src/uploads.js";
+
+// estes testes publicam apps sem tratar da cobrança: hospedagem grátis (a paga é testada em skills-downloads.test.ts)
+CONFIG.hostingMonthlyBRL = 0;
 
 const FX = join(import.meta.dirname, "fixtures");
 const fx = (f: string) => readFileSync(join(FX, f));

@@ -100,11 +100,11 @@ export class CreditEngine {
   // ---------- Fluxo de uma ação: reserve → executa → settle ----------
 
   /** Reserva créditos antes de executar. Lança InsufficientCreditsError se não houver saldo. */
-  reserve(workspaceId: string, actionId: string, mode: Mode, amount: number) {
+  reserve(workspaceId: string, actionId: string, mode: Mode, amount: number, paidOnly = false) {
     return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
       const existing = await tx.getHold(actionId);
       if (existing) return existing;
-      const movements = await this.take(tx, workspaceId, mode, amount, actionId, "hold");
+      const movements = await this.take(tx, workspaceId, mode, amount, actionId, "hold", paidOnly);
       const hold: Hold = { actionId, workspaceId, mode, movements, total: amount, createdAt: this.clock() };
       await tx.saveHold(hold);
       return hold;
@@ -137,6 +137,39 @@ export class CreditEngine {
     });
   }
 
+  /**
+   * Cobrança de preço fixo, sem modelo envolvido (ex.: download do código de um app).
+   * Usa só créditos pagos (plano, bônus, recarga), nunca os grátis do dia. Idempotente por actionId:
+   * repetir a mesma ação não cobra de novo. Lança InsufficientCreditsError (com o saldo pago) se faltar.
+   */
+  chargeFixed(workspaceId: string, actionId: string, amount: number) {
+    return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
+      const idem = `fixed:${actionId}`;
+      if (await tx.seen(idem)) return { charged: 0, duplicate: true };
+      const value = round2(amount);
+      if (value > 0) await this.take(tx, workspaceId, "build", value, actionId, "debit", true);
+      await tx.markSeen(idem);
+      return { charged: value, duplicate: false };
+    });
+  }
+
+  /**
+   * Fecha uma ação de preço fixo que foi reservada com paidOnly (ex.: envio ao GitHub):
+   * devolve a reserva e debita o valor exato dos créditos pagos. Idempotente por actionId.
+   */
+  settleFixed(workspaceId: string, actionId: string, amount: number) {
+    return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
+      const idem = `settle:${actionId}`;
+      if (await tx.seen(idem)) return { charged: 0, duplicate: true };
+      const hold = await tx.getHold(actionId);
+      if (hold) await this.giveBack(tx, hold, "release");
+      const value = round2(amount);
+      if (value > 0) await this.take(tx, workspaceId, "build", value, actionId, "debit", true);
+      await tx.markSeen(idem);
+      return { charged: value, duplicate: false };
+    });
+  }
+
   /** Cancela a reserva (ação falhou antes de rodar). */
   release(workspaceId: string, actionId: string) {
     return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
@@ -165,15 +198,15 @@ export class CreditEngine {
     return (await tx.listBuckets(ws)).filter((b) => b.balance > 0 && b.expiresAt > now);
   }
 
-  private async ordered(tx: CreditTx, ws: string, mode: Mode) {
+  private async ordered(tx: CreditTx, ws: string, mode: Mode, paidOnly = false) {
     const live = await this.liveBuckets(tx, ws);
-    const specific = SPECIFIC[mode].flatMap((k) => live.filter((b) => b.kind === k));
+    const specific = paidOnly ? [] : SPECIFIC[mode].flatMap((k) => live.filter((b) => b.kind === k));
     const general = live.filter((b) => GENERAL.includes(b.kind)).sort((a, b) => +a.expiresAt - +b.expiresAt);
     return [...specific, ...general];
   }
 
-  private async take(tx: CreditTx, ws: string, mode: Mode, amount: number, actionId: string, type: "hold" | "debit") {
-    const buckets = await this.ordered(tx, ws, mode);
+  private async take(tx: CreditTx, ws: string, mode: Mode, amount: number, actionId: string, type: "hold" | "debit", paidOnly = false) {
+    const buckets = await this.ordered(tx, ws, mode, paidOnly);
     const available = round2(buckets.reduce((s, b) => s + b.balance, 0));
     if (available + 1e-9 < amount) throw new InsufficientCreditsError(amount, available);
     let remaining = amount;

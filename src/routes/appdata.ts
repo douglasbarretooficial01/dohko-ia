@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
 import { sdkSource } from "../sdk/source.js";
+import { hostingActive } from "../hosting.js";
 
 /**
  * Dados dos apps do construtor.
@@ -63,8 +64,9 @@ export async function appDataPublicRoutes(app: FastifyInstance, d: { pool: pg.Po
   );
 
   const resolveLive = async (slug: string): Promise<AppRef> => {
-    const r = await pool.query("select id, workspace_id from conversations where published_slug = $1", [slug]);
-    if (!r.rowCount) throw err(404, "APP_NAO_ENCONTRADO");
+    const r = await pool.query("select id, workspace_id, hosting_paid_until from conversations where published_slug = $1", [slug]);
+    // app sem hospedagem ativa está fora do ar: não recebe nem mostra dados
+    if (!r.rowCount || !hostingActive(r.rows[0])) throw err(404, "APP_NAO_ENCONTRADO");
     return { conversationId: r.rows[0].id, workspaceId: r.rows[0].workspace_id, env: "live" };
   };
   const resolveTest = async (id: string, key: string): Promise<AppRef> => {

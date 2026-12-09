@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { api, ApiError, fmt, sendAutofix, sendMessage, type AppTemplate, type PreviewError, type Balance, type Conversation, type Message, type Published, type UploadedFile } from "../api";
+import { api, ApiError, fmt, sendAutofix, sendMessage, type AppTemplate, type PreviewError, type Balance, type Conversation, type Message, type Published, type UploadedFile, type HostingInfo } from "../api";
 import { WebSearchToggle, MessageSources, useWebSearchMode } from "./WebSearch";
+import { SkillsMenu } from "./Skills";
+import type { PaidAction } from "./ExportMenu";
 import { GeneratedImages, ImageOptions, ImageToggle, imageChoiceFor, useImagePrefs } from "./ImageGen";
 import type { ModelsData } from "../App";
 import { Markdown } from "./Markdown";
@@ -75,6 +77,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   const [html, setHtml] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [published, setPublished] = useState<Published | null>(null);
+  const [skillIds, setSkillIds] = useState<string[]>([]);
+  // download pago do código: preço por versão e a versão já liberada (pagar libera baixar e ver o código dela)
+  const [download, setDownload] = useState<PaidAction>({ price: 0, unlockedVersion: 0 });
+  // envio ao GitHub: mesmo esquema do download (pago por versão)
+  const [github, setGithub] = useState<PaidAction & { lastRepo: string | null }>({ price: 0, unlockedVersion: 0, lastRepo: null });
+  const [hosting, setHosting] = useState<HostingInfo | null>(null);
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [dragging, setDragging] = useState(false);
   // celular: chat e prévia viram abas (no computador ficam lado a lado)
@@ -103,6 +111,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         setVersion(c.artifactVersion);
         if (c.autofixUsed) fixedRef.current.add(c.artifactVersion);
         setPublished(c.published);
+        setSkillIds(c.skillIds ?? []);
+        if (c.download) setDownload({ price: c.download.price, unlockedVersion: c.download.unlocked ? c.artifactVersion : 0 });
+        if (c.github) setGithub({ price: c.github.price, unlockedVersion: c.github.unlocked ? c.artifactVersion : 0, lastRepo: c.github.lastRepo });
+        setHosting(c.hosting ?? null);
       })
       .catch((e) => {
         if (live && e instanceof ApiError && e.status !== 401) onMissing?.();
@@ -501,6 +513,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= 5} aria-label="Anexar arquivo">
             <Icon name="paperclip" size="md" />
           </button>
+          <SkillsMenu convId={convId} kind={isBuildConv ? "build" : "chat"} skillIds={skillIds} onChange={setSkillIds} />
           {!isBuildConv && <WebSearchToggle mode={webMode} onChange={setWebMode} willSearch={!!estimate?.webSearch} />}
           {!isBuildConv && models.images && (
             <ImageToggle mode={imagePrefs.image} onChange={(image) => setImagePrefs({ image })} willGenerate={!!estimate?.image} />
@@ -546,7 +559,21 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
         ]}
       />
       {chat}
-      <Preview active={active} convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} onPreviewErrors={autoFix} fixing={fixing} />
+      <Preview active={active} convId={convId} dataApi={conv.dataApi} html={html} version={version} title={conv.title} building={busy} published={published} onPublished={setPublished} onPreviewErrors={autoFix} fixing={fixing}
+        download={download}
+        github={github}
+        onDownloaded={(v, balance) => {
+          setDownload((d) => ({ ...d, unlockedVersion: v }));
+          onBalance(balance);
+        }}
+        onGithubSent={(v, balance) => {
+          setGithub((g) => ({ ...g, unlockedVersion: v }));
+          onBalance(balance);
+        }}
+        hosting={hosting}
+        onHosting={setHosting}
+        onNeedCredits={onNeedCredits}
+      />
     </div>
   );
 }

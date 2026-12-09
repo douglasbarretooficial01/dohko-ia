@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type PreviewError, type Published } from "../api";
+import { api, ApiError, type Balance, type HostingInfo, type PreviewError, type Published } from "../api";
+import { DownloadPanel, ExportMenu, isUnlocked, type PaidAction } from "./ExportMenu";
 import { Segmented } from "../ui/Segmented";
 import { AppDataPanel } from "./AppDataPanel";
 import { Icon } from "../dohko/Icon";
@@ -34,9 +35,22 @@ interface Props {
   onPreviewErrors?: (version: number, errors: PreviewError[]) => void;
   /** correção automática em andamento */
   fixing?: boolean;
+  /** download pago do código: preço por versão e versão já paga (libera também a aba Código) */
+  download?: PaidAction;
+  /** envio ao GitHub: preço por versão, versão já paga e último repositório */
+  github?: PaidAction & { lastRepo: string | null };
+  onDownloaded?: (version: number, balance: Balance) => void;
+  onGithubSent?: (version: number, balance: Balance) => void;
+  /** hospedagem paga do app (R$ por mês) */
+  hosting?: HostingInfo | null;
+  onHosting?: (h: HostingInfo) => void;
+  onNeedCredits?: () => void;
 }
 
-export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished, onPreviewErrors, fixing }: Props) {
+const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "");
+
+export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished, onPreviewErrors, fixing, download = { price: 0, unlockedVersion: 0 }, github = { price: 0, unlockedVersion: 0, lastRepo: null }, onDownloaded, onGithubSent, hosting, onHosting, onNeedCredits }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [tab, setTab] = useState<"preview" | "code" | "data">("preview");
   // mesma string entre renders: o iframe só recarrega quando o app muda de versão
@@ -45,6 +59,10 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
   const [pubBusy, setPubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const pubRef = useRef<HTMLDivElement>(null);
+  const codeUnlocked = isUnlocked(download, version);
+  const [pubError, setPubError] = useState<string | null>(null);
+  // hospedagem paga: sem ela, "Publicar" leva para o pagamento mensal
+  const needsHosting = !!hosting && hosting.priceBRL > 0 && !hosting.active;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const link = published ? `${location.origin}/p/${published.slug}` : "";
 
@@ -74,10 +92,46 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
 
   const publish = async () => {
     setPubBusy(true);
+    setPubError(null);
     try {
       const r = await api.publish(convId);
       onPublished({ slug: r.slug, version: r.version, at: new Date().toISOString() });
       setPubOpen(true);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "HOSPEDAGEM_NECESSARIA") setPubOpen(true);
+      else setPubError("Não foi possível publicar agora. Tente de novo.");
+    } finally {
+      setPubBusy(false);
+    }
+  };
+
+  // assinatura mensal da hospedagem deste app (Stripe); depois do pagamento o app entra no ar sozinho
+  const hire = async () => {
+    setPubBusy(true);
+    setPubError(null);
+    try {
+      location.href = (await api.hostingCheckout(convId)).url;
+    } catch (e) {
+      setPubError(
+        e instanceof ApiError && e.code === "STRIPE_NAO_CONFIGURADO"
+          ? "O pagamento ainda não está configurado nesta Dohko. Fale com o administrador."
+          : e instanceof ApiError && e.code === "HOSPEDAGEM_JA_CONTRATADA"
+            ? "A hospedagem deste app já está contratada. Recarregue a página."
+            : "Não foi possível abrir o pagamento. Tente de novo.",
+      );
+      setPubBusy(false);
+    }
+  };
+
+  const cancelHosting = async () => {
+    if (!hosting) return;
+    setPubBusy(true);
+    setPubError(null);
+    try {
+      await api.cancelHosting(convId);
+      onHosting?.({ ...hosting, renews: false });
+    } catch {
+      setPubError("Não foi possível cancelar agora. Tente de novo.");
     } finally {
       setPubBusy(false);
     }
@@ -101,15 +155,6 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
     } catch {
       /* navegador sem permissão de área de transferência */
     }
-  };
-
-  const download = () => {
-    if (!html) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/gi, "-").slice(0, 40) || "app"}.html`;
-    a.click();
-    URL.revokeObjectURL(a.href);
   };
 
   const openTab = () => {
@@ -145,12 +190,40 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
           ]}
         />
         <button className="btn ghost sm" disabled={!html} onClick={openTab}><Icon name="external" size="sm" /> Abrir</button>
-        <button className="btn ghost sm" disabled={!html} onClick={download}>Baixar</button>
+        <ExportMenu
+          convId={convId}
+          version={version}
+          title={title}
+          disabled={!html || version === 0}
+          download={download}
+          github={github}
+          onDownloaded={(v, bal) => onDownloaded?.(v, bal)}
+          onGithubSent={(v, bal) => onGithubSent?.(v, bal)}
+          onNeedCredits={onNeedCredits}
+        />
         <div className="pub" ref={pubRef}>
-          <button className={`btn sm ${published ? "ghost live" : "gold"}`} disabled={!html || pubBusy} onClick={() => (published ? setPubOpen(!pubOpen) : publish())}>
-            {published ? "● No ar" : pubBusy ? "Publicando…" : "Publicar"}
+          <button
+            className={`btn sm ${published && !needsHosting ? "ghost live" : "gold"}`}
+            disabled={!html || pubBusy}
+            title={needsHosting ? `Hospedagem na Dohko: ${brl(hosting!.priceBRL)} por mês` : undefined}
+            onClick={() => (published || needsHosting ? setPubOpen(!pubOpen) : publish())}
+          >
+            {published && !needsHosting ? "● No ar" : pubBusy ? "Aguarde…" : needsHosting && published ? "Fora do ar" : "Publicar"}
           </button>
-          {pubOpen && published && (
+          {pubOpen && needsHosting && (
+            <div className="pub-menu">
+              <strong>{published ? "Seu app está fora do ar" : "Colocar seu app no ar"}</strong>
+              <span className="muted small">
+                Hospedagem na Dohko por <strong>{brl(hosting!.priceBRL)} por mês</strong>: link próprio, dados salvos, Pix, WhatsApp e correção automática de erros. Sem servidor nem domínio para configurar. Cancele quando quiser.
+              </span>
+              {pubError && <div className="form-error">{pubError}</div>}
+              <div className="pub-actions">
+                <button className="btn gold sm" disabled={pubBusy} onClick={hire}>{pubBusy ? "Abrindo o pagamento…" : `Contratar por ${brl(hosting!.priceBRL)}/mês`}</button>
+              </div>
+              <span className="muted small">Depois do pagamento, o app entra no ar sozinho em instantes.</span>
+            </div>
+          )}
+          {pubOpen && published && !needsHosting && (
             <div className="pub-menu">
               <strong>Seu app está no ar</strong>
               <span className="muted small">Qualquer pessoa com o link pode usar.</span>
@@ -166,6 +239,15 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
                 <button className="link small danger" disabled={pubBusy} onClick={unpublish}>Despublicar</button>
               </div>
               {version > published.version && <span className="muted small">O link mostra a versão {published.version}; a prévia está na versão {version}.</span>}
+              {hosting && hosting.priceBRL > 0 && hosting.until && (
+                <span className="muted small">
+                  Hospedagem: {brl(hosting.priceBRL)} por mês.{" "}
+                  {hosting.trial ? `Período de cortesia até ${day(hosting.until)}.` : hosting.renews ? `Renova em ${day(hosting.until)}.` : `Cancelada: fica no ar até ${day(hosting.until)}.`}{" "}
+                  {hosting.renews && <button className="link small danger" disabled={pubBusy} onClick={cancelHosting}>Cancelar hospedagem</button>}
+                  {!hosting.renews && <button className="link small" disabled={pubBusy} onClick={hire}>Contratar hospedagem</button>}
+                </span>
+              )}
+              {pubError && <div className="form-error">{pubError}</div>}
             </div>
           )}
         </div>
@@ -178,7 +260,12 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
             {building ? "Construindo a primeira versão do seu app…" : "A prévia do seu app aparece aqui."}
           </div>
         )}
-        {tab === "code" && html && <pre className="code">{rawHtml}</pre>}
+        {tab === "code" && html && (codeUnlocked ? <pre className="code">{rawHtml}</pre> : (
+          <div className="code-locked">
+            <span className="muted small">O código fica disponível depois de baixar esta versão.</span>
+            <DownloadPanel convId={convId} version={version} title={title} action={download} onDone={(v, bal) => onDownloaded?.(v, bal)} onNeedCredits={onNeedCredits} />
+          </div>
+        ))}
         {/* a prévia continua montada nas outras abas: voltar para ela é instantâneo e o app não perde o estado */}
         {html && (
           <div className={`frame-wrap ${device}`} hidden={tab !== "preview"}>

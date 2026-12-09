@@ -30,6 +30,8 @@ interface Props {
   onPrefetch: (id: string) => void;
   onAdminHover: () => void;
   adminActive?: boolean;
+  appsActive?: boolean;
+  onApps: () => void;
   onNew: (kind: "chat" | "build") => void;
   onDelete: (id: string) => void;
   onPlans: () => void;
@@ -43,7 +45,7 @@ interface Props {
   onPassword: () => void;
 }
 
-export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHover, adminActive, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
+export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHover, adminActive, appsActive, onApps, onNew, onDelete, onPlans, onLogout, onAdmin, experts, onExpertChat, onExperts, onTeam, onSwitchWorkspace, onPassword }: Props) {
   // conversa criada sem pergunta nenhuma não aparece na lista (só enquanto está aberta)
   const visible = (c: ConvSummary) => c.has_messages !== false || c.id === activeId;
   const chats = convs.filter((c) => c.kind === "chat" && visible(c));
@@ -184,6 +186,18 @@ export function Sidebar({ me, convs, activeId, onSelect, onPrefetch, onAdminHove
       </div>
 
       <div className="side-links">
+        <a
+          className="admin-link d-link"
+          href={routePath.apps()}
+          aria-current={appsActive ? "page" : undefined}
+          onClick={(e) => {
+            if (!isPlainClick(e)) return;
+            e.preventDefault();
+            onApps();
+          }}
+        >
+          <Icon name="globe" /> Apps no ar
+        </a>
         <button className="admin-link" onClick={onTeam}><Icon name="users" /> Equipe</button>
         {me.isAdmin && (
           <a

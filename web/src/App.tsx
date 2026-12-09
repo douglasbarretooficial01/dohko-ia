@@ -4,6 +4,7 @@ import { Auth } from "./components/Auth";
 import { ChangePassword } from "./components/ChangePassword";
 import { Sidebar } from "./components/Sidebar";
 import { Workspace } from "./components/Workspace";
+import { HostedApps } from "./components/HostedApps";
 import { KeepMounted } from "./ui/KeepMounted";
 import { lazyWithPreload, whenIdle } from "./ui/lazy";
 import { forgetConversation, prefetchConversation } from "./ui/prefetch";
@@ -67,8 +68,14 @@ export function App() {
       .finally(() => setLoading(false));
     const p = new URLSearchParams(location.search).get("pagamento");
     if (p) {
-      flash(p === "sucesso" ? "Pagamento aprovado! Seus créditos entram em instantes." : "Pagamento cancelado.");
-      history.replaceState(null, "", "/");
+      flash(
+        p === "sucesso"
+          ? "Pagamento aprovado! Seus créditos entram em instantes."
+          : p === "hospedagem"
+            ? "Pagamento aprovado! Seu app entra no ar em instantes."
+            : "Pagamento cancelado.",
+      );
+      history.replaceState(null, "", location.pathname);
     }
   }, [flash]);
 
@@ -189,6 +196,11 @@ export function App() {
         }}
         onAdminHover={() => AdminPanel.preload()}
         adminActive={adminOpen}
+        appsActive={route.name === "apps"}
+        onApps={() => {
+          navigate(routePath.apps());
+          setMenuOpen(false);
+        }}
         onNew={newConversation}
         onDelete={async (id) => {
           await api.remove(id);
@@ -221,6 +233,9 @@ export function App() {
         {/* Dohko UI: cada tela fica montada depois de aberta; trocar só mostra/esconde */}
         <KeepMounted active={route.name === "home"}>
           <Home name={me.user.name} onNew={newConversation} />
+        </KeepMounted>
+        <KeepMounted active={route.name === "apps"}>
+          <HostedApps active={route.name === "apps"} onOpen={(id) => navigate(routePath.conv(id))} onNew={() => newConversation("build")} />
         </KeepMounted>
         {me.isAdmin && (
           <KeepMounted active={adminOpen}>

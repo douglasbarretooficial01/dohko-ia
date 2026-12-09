@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { CONFIG } from "../src/credits/config.js";
 import { CreditEngine } from "../src/credits/engine.js";
 import { PostgresRepo } from "../src/credits/pg-repo.js";
 import { migrate } from "../src/db/migrate.js";
@@ -9,6 +10,9 @@ import { ModelCatalog } from "../src/llm/models.js";
 import { MockProvider, type LLMProvider, type StreamOptions } from "../src/llm/provider.js";
 import type { MailMessage } from "../src/mail.js";
 import { identityFromClaims, type SsoProviderConfig } from "../src/routes/sso.js";
+
+// estes testes publicam apps sem tratar da cobrança: hospedagem grátis (a paga é testada em skills-downloads.test.ts)
+CONFIG.hostingMonthlyBRL = 0;
 
 const DB = process.env.TEST_DATABASE_URL;
 const BASE = "https://ia.dohko.com.br";
