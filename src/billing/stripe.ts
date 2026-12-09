@@ -58,6 +58,20 @@ export async function createPlanCheckout(d: BillingDeps, workspaceId: string, pl
   return s.url;
 }
 
+export const PLAN_PRODUCT_ID = "dohko_ia_plano";
+
+/** Produto fixo dos planos (criado na primeira troca; reativado se alguém o arquivar no painel). */
+async function ensurePlanProduct(stripe: Stripe): Promise<string> {
+  try {
+    const p = await stripe.products.retrieve(PLAN_PRODUCT_ID);
+    if (!p.active) await stripe.products.update(PLAN_PRODUCT_ID, { active: true });
+  } catch (e) {
+    if ((e as { code?: string }).code !== "resource_missing") throw e;
+    await stripe.products.create({ id: PLAN_PRODUCT_ID, name: "Dohko IA: plano" });
+  }
+  return PLAN_PRODUCT_ID;
+}
+
 /** Troca de plano de quem já assina: atualiza a assinatura com cobrança proporcional imediata. */
 export async function changePlan(d: BillingDeps, workspaceId: string, planId: string) {
   const plan = PLANS[planId];
@@ -68,7 +82,9 @@ export async function changePlan(d: BillingDeps, workspaceId: string, planId: st
   if (ws.rows[0].plan_id === planId) throw bad("JA_E_O_PLANO_ATUAL");
   const sub = await d.stripe.subscriptions.retrieve(subId);
   const item = sub.items.data[0];
-  const product = typeof item.price.product === "string" ? item.price.product : item.price.product.id;
+  // O produto criado no checkout (product_data) nasce arquivado no Stripe e não aceita preço novo,
+  // então a troca usa um produto fixo e ativo da Dohko.
+  const product = await ensurePlanProduct(d.stripe);
   await d.stripe.subscriptions.update(subId, {
     items: [d.prices[planId] ? { id: item.id, price: d.prices[planId] } : { id: item.id, price_data: { ...recurringPrice(planId), product } }],
     proration_behavior: "always_invoice",
