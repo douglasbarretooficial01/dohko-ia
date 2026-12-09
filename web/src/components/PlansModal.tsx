@@ -7,6 +7,10 @@ const ERRORS: Record<string, string> = {
   PLANO_SEM_RECARGA: "Recargas avulsas estão disponíveis para quem tem plano pago.",
   JA_TEM_ASSINATURA_TROQUE_O_PLANO: "Você já tem uma assinatura. Use “Trocar para este plano”.",
   SOMENTE_DONO: "Só o dono do workspace pode mudar o plano.",
+  JA_E_O_PLANO_ATUAL: "Este já é o seu plano atual.",
+  SEM_ASSINATURA: "Você ainda não tem assinatura. Use “Assinar”.",
+  PLANO_INEXISTENTE: "Este plano não está mais disponível. Escolha um dos planos da tela.",
+  RECARGA_ENTRE_50_E_1000: "A recarga precisa ficar entre 50 e 1.000 créditos.",
 };
 
 type Line = "basic" | "pro" | "business" | "enterprise";
@@ -23,7 +27,9 @@ const LINES: { tier: Line; name: string; business: boolean; feats: string[] }[] 
   { tier: "enterprise", name: "Enterprise", business: true, feats: ["Tudo do Business", "O menor preço por crédito"] },
 ];
 
-export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => void; onError: (msg: string) => void }) {
+export function PlansModal({ me: initialMe, onClose, onError }: { me: Me; onClose: () => void; onError: (msg: string) => void }) {
+  // O plano pode ter mudado depois que a tela carregou (o Stripe confirma a troca por webhook): busca de novo ao abrir.
+  const [me, setMe] = useState<Me>(initialMe);
   const [plans, setPlans] = useState<Plan[]>([]);
   const current = me.workspace.plan;
   const [interval, setInterval] = useState<"month" | "year">(current?.interval ?? "month");
@@ -34,6 +40,7 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
 
   useEffect(() => {
     api.plans().then(setPlans);
+    api.me().then(setMe).catch(() => {});
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
@@ -58,7 +65,7 @@ export function PlansModal({ me, onClose, onError }: { me: Me; onClose: () => vo
       }
     } catch (e) {
       const code = e instanceof ApiError ? e.code.split(":")[0] : "";
-      onError(ERRORS[code] ?? (e instanceof ApiError ? e.code : "Não foi possível abrir o pagamento."));
+      onError(ERRORS[code] ?? "Não foi possível concluir agora. Tente de novo em instantes.");
       setBusy(null);
     }
   };
