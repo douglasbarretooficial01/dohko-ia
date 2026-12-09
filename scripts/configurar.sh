@@ -177,11 +177,26 @@ if [ "$changed" = "1" ]; then
     exit 0
   fi
   echo "Aplicando (reiniciando a API)..."
-  if [ -f docker-compose.prod.yml ] && [ "$(get_env NODE_ENV)" = "production" ]; then
-    docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate api
-  else
-    docker compose up -d --force-recreate api
+  # Reaproveita o projeto do Compose que já roda a API desta pasta (na VPS é "dohkoia", não o
+  # nome da pasta). Sem isso o Compose cria um projeto paralelo, com banco novo e vazio.
+  running=$(docker ps -a --filter label=com.docker.compose.service=api \
+    --filter "label=com.docker.compose.project.working_dir=$PWD" \
+    --format '{{.Label "com.docker.compose.project"}}|{{.Label "com.docker.compose.project.config_files"}}' | head -1)
+  project="${COMPOSE_PROJECT_NAME:-${running%%|*}}"
+  files="${running#*|}"
+  set --
+  [ -n "$project" ] && set -- -p "$project"
+  if [ -n "$running" ] && [ -n "$files" ]; then
+    old_ifs=$IFS; IFS=,
+    for f in $files; do set -- "$@" -f "$f"; done
+    IFS=$old_ifs
+  elif [ -f docker-compose.prod.yml ] && [ "$(get_env NODE_ENV)" = "production" ]; then
+    set -- "$@" -f docker-compose.yml -f docker-compose.prod.yml
   fi
+  # Com a API já rodando, recria só ela (--no-deps: não sobe outro banco).
+  [ -n "$running" ] && set -- "$@" up -d --no-deps --force-recreate api || set -- "$@" up -d --force-recreate api
+  [ -n "$project" ] && echo "   Projeto do Docker: $project"
+  docker compose "$@"
   echo "Pronto. Abra o app e veja 📊 Painel → Status da configuração."
 else
   echo "Nada mudou."
