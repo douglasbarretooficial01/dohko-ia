@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type PreviewError, type Published } from "../api";
+import { api, ApiError, fmt, type Balance, type PreviewError, type Published } from "../api";
 import { Segmented } from "../ui/Segmented";
 import { AppDataPanel } from "./AppDataPanel";
 import { Icon } from "../dohko/Icon";
@@ -34,9 +34,15 @@ interface Props {
   onPreviewErrors?: (version: number, errors: PreviewError[]) => void;
   /** correção automática em andamento */
   fixing?: boolean;
+  /** créditos para baixar o código de uma versão (0 = grátis) */
+  downloadPrice?: number;
+  /** versão cujo download já foi pago (baixar de novo e ver o código dela não cobra) */
+  unlockedVersion?: number;
+  onUnlocked?: (version: number, balance: Balance) => void;
+  onNeedCredits?: () => void;
 }
 
-export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished, onPreviewErrors, fixing }: Props) {
+export function Preview({ active = true, convId, dataApi, html: rawHtml, version, title, building, published, onPublished, onPreviewErrors, fixing, downloadPrice = 0, unlockedVersion = 0, onUnlocked, onNeedCredits }: Props) {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [tab, setTab] = useState<"preview" | "code" | "data">("preview");
   // mesma string entre renders: o iframe só recarrega quando o app muda de versão
@@ -45,11 +51,20 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
   const [pubBusy, setPubBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const pubRef = useRef<HTMLDivElement>(null);
+  const dlRef = useRef<HTMLDivElement>(null);
+  const [dlOpen, setDlOpen] = useState(false);
+  const [dlBusy, setDlBusy] = useState(false);
+  const [dlError, setDlError] = useState<{ text: string; credits?: boolean } | null>(null);
+  const unlocked = downloadPrice === 0 || (version > 0 && unlockedVersion === version);
+  const priceLabel = `${fmt(downloadPrice)} crédito${downloadPrice === 1 ? "" : "s"}`;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const link = published ? `${location.origin}/p/${published.slug}` : "";
 
   useEffect(() => {
-    const close = (e: MouseEvent) => !pubRef.current?.contains(e.target as Node) && setPubOpen(false);
+    const close = (e: MouseEvent) => {
+      if (!pubRef.current?.contains(e.target as Node)) setPubOpen(false);
+      if (!dlRef.current?.contains(e.target as Node)) setDlOpen(false);
+    };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, []);
@@ -103,14 +118,52 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
     }
   };
 
-  const download = () => {
-    if (!html) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-    a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/gi, "-").slice(0, 40) || "app"}.html`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  // o servidor cobra (uma vez por versão) e devolve o código; baixar de novo a mesma versão é grátis
+  const download = async () => {
+    if (!html || dlBusy) return;
+    setDlBusy(true);
+    setDlError(null);
+    try {
+      const r = await api.download(convId);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([r.html], { type: "text/html" }));
+      a.download = r.filename || `${title.toLowerCase().replace(/[^a-z0-9]+/gi, "-").slice(0, 40) || "app"}.html`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      onUnlocked?.(r.version, r.balance);
+      setDlOpen(false);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "SALDO_INSUFICIENTE")
+        setDlError({ text: `Faltam créditos de plano ou recarga (você tem ${fmt(e.data?.available ?? 0)}). Os créditos grátis do dia não valem para download.`, credits: true });
+      else if (e instanceof ApiError && e.code === "LIMITE_DO_MEMBRO") setDlError({ text: "Você chegou ao seu limite mensal de créditos. Fale com o dono da equipe." });
+      else setDlError({ text: "Não foi possível baixar agora. Tente de novo." });
+    } finally {
+      setDlBusy(false);
+    }
   };
+
+  // oferta do download: sempre lembra que publicar na Dohko é grátis
+  const downloadOffer = (
+    <>
+      <strong>Baixar o código da versão {version}</strong>
+      <span className="muted small">
+        Custa <strong>{priceLabel}</strong> de plano ou recarga, uma vez por versão. Baixar de novo a mesma versão não cobra.
+      </span>
+      <span className="muted small">
+        Na Dohko o app fica no ar de graça, com link próprio, dados salvos, Pix e correção automática de erros. Fora dela, você cuida da hospedagem.
+      </span>
+      {dlError && (
+        <div className="form-error">
+          {dlError.text}
+          {dlError.credits && onNeedCredits && <button className="btn gold sm dl-plans" onClick={onNeedCredits}>Ver planos</button>}
+        </div>
+      )}
+      <div className="pub-actions">
+        <button className="btn primary sm" disabled={dlBusy} onClick={download}><Icon name="download" size="sm" /> {dlBusy ? "Baixando…" : `Baixar por ${priceLabel}`}</button>
+        {!published && <button className="btn gold sm" disabled={pubBusy} onClick={() => { setDlOpen(false); publish(); }}>Publicar grátis</button>}
+      </div>
+    </>
+  );
 
   const openTab = () => {
     if (!html) return;
@@ -145,7 +198,17 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
           ]}
         />
         <button className="btn ghost sm" disabled={!html} onClick={openTab}><Icon name="external" size="sm" /> Abrir</button>
-        <button className="btn ghost sm" disabled={!html} onClick={download}>Baixar</button>
+        <div className="pub" ref={dlRef}>
+          <button
+            className="btn ghost sm"
+            disabled={!html || dlBusy}
+            title={unlocked ? "Baixar o código desta versão" : `Baixar o código custa ${priceLabel} por versão. Publicar na Dohko é grátis.`}
+            onClick={() => (unlocked ? download() : (setDlError(null), setDlOpen(!dlOpen)))}
+          >
+            {unlocked ? <Icon name="download" size="sm" /> : <Icon name="lock" size="sm" />} Baixar
+          </button>
+          {dlOpen && !unlocked && <div className="pub-menu">{downloadOffer}</div>}
+        </div>
         <div className="pub" ref={pubRef}>
           <button className={`btn sm ${published ? "ghost live" : "gold"}`} disabled={!html || pubBusy} onClick={() => (published ? setPubOpen(!pubOpen) : publish())}>
             {published ? "● No ar" : pubBusy ? "Publicando…" : "Publicar"}
@@ -178,7 +241,7 @@ export function Preview({ active = true, convId, dataApi, html: rawHtml, version
             {building ? "Construindo a primeira versão do seu app…" : "A prévia do seu app aparece aqui."}
           </div>
         )}
-        {tab === "code" && html && <pre className="code">{rawHtml}</pre>}
+        {tab === "code" && html && (unlocked ? <pre className="code">{rawHtml}</pre> : <div className="code-locked">{downloadOffer}</div>)}
         {/* a prévia continua montada nas outras abas: voltar para ela é instantâneo e o app não perde o estado */}
         {html && (
           <div className={`frame-wrap ${device}`} hidden={tab !== "preview"}>

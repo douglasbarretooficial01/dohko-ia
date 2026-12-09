@@ -33,6 +33,8 @@ src/
   server.ts            bootstrap: env, migrations, catálogo, provedor, jobs
   routes/user.ts       /api com sessão: conta, conversas, chat em streaming (SSE), construtor, anexos, publicação, painel, cobrança
   routes/experts.ts    especialistas e base de conhecimento
+  routes/skills.ts     habilidades (skills): prontas (BUILTIN_SKILLS, IDs "dohko:…") e da empresa (tabela skills); a pessoa liga até 5 por
+                       conversa (conversations.skill_ids, PUT /api/conversations/:id/skills) e as instruções entram no fim do prompt de sistema
   routes/team.ts       convites, membros, limites por pessoa, troca de workspace
   routes/sso.ts        login corporativo OIDC (Google Workspace / Microsoft 365) e configuração por domínio
   routes/integrations.ts  especialistas consultáveis por outros apps da Dohko (/workspaces/:wid/experts…, x-api-key, cobra créditos do workspace)
@@ -84,6 +86,8 @@ test/                  vitest; fixtures em test/fixtures
 - **Isolamento**: toda consulta filtra por `workspace_id` da sessão; conversas também por `user_id`.
 - **Erros da API**: códigos em MAIÚSCULAS_COM_UNDERLINE em português (`SALDO_INSUFICIENTE`, `SOMENTE_DONO`), via `Object.assign(new Error(code), { statusCode })`. O front traduz para frases.
 - **Marca única "Dohko IA Online"** (decisão do dono, 05/12/2026): o cliente nunca vê nome de outra IA ou fornecedor (Claude, GPT, Gemini, Nano Banana, FLUX, OpenRouter, Anthropic, OpenAI…). `ModelCatalog` e `ImageCatalog` passam os modelos por `src/llm/branding.ts` (nomes Dohko em `label`/`vendor`/`description`; nome real só em `providerLabel`, nunca vai no `list()`). Famílias (decisão do dono, 06/12/2026) em `AI_FAMILIES`: tudo que roda na Anthropic é **Dohko Ágil** (chat, construtor, dados de vendas, somas), tudo que roda no Gemini é **Dohko Genie** (fotos e vídeos); a família sai do prefixo do `providerModel`. Para nomear outra IA, acrescente uma família. Modelo novo: adicione o nome em `PUBLIC_MODEL_NAMES`/`PUBLIC_IMAGE_MODEL_NAMES` (sem isso ganha o nome da família, ou um genérico). Os prompts (`IDENTITY` em `prompts.ts`) mandam a IA se apresentar como Dohko IA Online. Textos do front, mensagens do chat e erros também não citam fornecedores (`test/branding.test.ts`). Só o painel de margem (administradores da Dohko) mostra os IDs internos.
+- **Hospedagem e download** (decisão do dono, 09/12/2026: manter a pessoa usando dentro da Dohko): publicar (`/p/:slug`) e a tela "Apps no ar" (`/meus-apps`, `GET /api/apps`) são grátis. Baixar o código (`POST /api/conversations/:id/download`) custa `CONFIG.downloadCredits` (env `DOWNLOAD_CREDITS`, padrão 5) **por versão**, só de créditos pagos (`engine.chargeFixed`, nunca os grátis do dia), idempotente por `dl_<conversa>_v<versão>`; a versão paga fica em `app_downloads` e libera baixar de novo e a aba Código. Conta no limite mensal do Business e vai para `action_usage` com `task_type = "download"`.
+- **Habilidades**: as instruções entram depois das regras da Dohko e o prompt diz que identidade, segurança e formato prevalecem. Habilidade de outro tipo (chat × construtor) ou de outro workspace é recusada (400 `HABILIDADE_INVALIDA`); as prontas não editam (403).
 - **Validação**: toda entrada com zod.
 - Não coloque segredos no código nem no git (`.env` é ignorado).
 

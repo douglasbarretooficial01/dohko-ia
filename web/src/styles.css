@@ -528,3 +528,32 @@ a { color: var(--action); }
 .gen-image-loading { display: inline-flex; align-items: center; gap: 8px; padding: 18px; border: 1px dashed var(--dk-border-strong); border-radius: 20px; max-width: 420px; }
 .working { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 640px) { .image-select { max-width: 130px; } }
+
+/* ---------- habilidades (skills) ---------- */
+.skills { position: relative; display: inline-flex; }
+.skills-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--dk-primary); color: #fff; font-size: 11px; font-weight: 700; }
+.skills-menu { position: absolute; left: 0; bottom: calc(100% + 8px); width: 340px; max-height: 60vh; overflow-y: auto; background: var(--dk-card); border-radius: 20px; padding: 14px; z-index: 20; display: grid; gap: 6px; box-shadow: var(--nx-elev3); }
+.skills-menu-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 4px; }
+.skill-item { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; cursor: pointer; }
+.skill-item:hover { background: color-mix(in srgb, var(--dk-text) 5%, transparent); }
+.skill-item.on { background: var(--nx-sel); color: var(--nx-sel-txt); }
+.skill-icon { display: inline-flex; color: var(--dk-primary); }
+.skill-text { display: grid; gap: 2px; min-width: 0; }
+.skill-text strong { font-size: 13px; }
+@media (max-width: 640px) { .skills-menu { width: min(340px, 92vw); } }
+
+/* ---------- download pago e aba Código bloqueada ---------- */
+.code-locked { margin: auto; max-width: 420px; display: grid; gap: 10px; padding: 20px; background: var(--dk-card); border-radius: 20px; box-shadow: var(--nx-elev1); }
+.dl-plans { margin-left: 8px; }
+
+/* ---------- apps no ar (hospedados na Dohko) ---------- */
+.hosted { height: 100%; overflow-y: auto; padding: 28px 24px; display: grid; gap: 18px; align-content: start; max-width: 1100px; margin: 0 auto; width: 100%; }
+.hosted-head h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--dk-title); }
+.hosted-head p { margin: 0; }
+.hosted-empty { display: grid; justify-items: center; gap: 12px; text-align: center; padding: 40px 20px; color: var(--muted); }
+.hosted-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.hosted-card { display: grid; gap: 10px; padding: 18px; background: var(--dk-card); border-radius: 20px; box-shadow: var(--nx-elev1); }
+.hosted-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hosted-top strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-tag { color: var(--dk-ok); white-space: nowrap; }
+.hosted-card .pub-actions a { text-decoration: none; }

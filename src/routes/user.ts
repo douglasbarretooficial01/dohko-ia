@@ -18,6 +18,7 @@ import { isBusinessPlan } from "../credits/plans.js";
 import { audit } from "../audit.js";
 import { attachmentBlock, extract, slugify, UploadError } from "../uploads.js";
 import { expertRoutes, expertSystemPrompt, loadExpertContext } from "./experts.js";
+import { loadActiveSkills, skillRoutes, skillsSystemNote } from "./skills.js";
 import { acceptInvite, checkInvite, teamRoutes } from "./team.js";
 import { ssoRequiredFor, ssoRoutes, type SsoProviderConfig } from "./sso.js";
 import { adminLevelOf, collaboratorRoutes } from "./collaborators.js";
@@ -504,6 +505,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       dataApi: c.kind === "build" ? previewApi(d.sessionSecret, c.id) : null,
       published: c.published_slug ? { slug: c.published_slug, version: c.published_version, at: c.published_at } : null,
       expert: c.expert_id ? (await pool.query("select id, name, emoji, description from experts where id = $1", [c.expert_id])).rows[0] ?? null : null,
+      skillIds: c.skill_ids ?? [],
+      download: c.kind === "build" ? await downloadInfo(c) : null,
       messages: m.rows.map((r) => ({ ...r, attachments: byMsg.get(r.id) ?? [] })),
     };
   });
@@ -615,7 +618,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
 
     const baseSystem = kind === "build" ? BUILDER_SYSTEM(conv.artifact_html) : expert ? expertSystemPrompt(CHAT_SYSTEM, expert) : CHAT_SYSTEM;
-    const system = web ? `${baseSystem}\n\n${webSearchNote()}` : baseSystem;
+    const skills = await loadActiveSkills(pool, conv.workspace_id, conv.skill_ids ?? [], kind);
+    const withSkills = baseSystem + skillsSystemNote(skills);
+    const system = web ? `${withSkills}\n\n${webSearchNote()}` : withSkills;
     // a pergunta anterior ficou sem resposta (falhou): vai junto com esta, para os papéis continuarem alternados
     const unanswered = history.at(-1)?.role === "user" ? (history.pop()!.content as string) : null;
     const text = (unanswered ? `${unanswered}\n\n` : "") + content + attText;
@@ -1198,6 +1203,83 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     return { ok: true };
   });
 
+  // ---------- Apps hospedados na Dohko e download pago do código ----------
+  // Publicar e usar dentro da Dohko é grátis; baixar o código custa CONFIG.downloadCredits por versão (só créditos pagos).
+  // Pagou uma versão: baixar de novo e ver o código dela não cobra outra vez.
+
+  const downloadUnlocked = async (convId: string, version: number) =>
+    !!(await pool.query("select 1 from app_downloads where conversation_id = $1 and version = $2", [convId, version])).rowCount;
+
+  async function downloadInfo(c: any) {
+    const price = CONFIG.downloadCredits;
+    return { price, unlocked: price === 0 || (c.artifact_version > 0 && (await downloadUnlocked(c.id, c.artifact_version))) };
+  }
+
+  app.get("/api/apps", async (req) => {
+    const r = await pool.query(
+      `select c.id, c.title, c.published_slug as slug, c.published_version, c.artifact_version, c.published_at, c.updated_at,
+              (select count(*)::int from app_records r where r.conversation_id = c.id and r.env = 'live') as records
+       from conversations c
+       where c.workspace_id = $1 and c.user_id = $2 and c.kind = 'build' and c.published_slug is not null
+       order by c.published_at desc`,
+      [req.session!.wid, req.session!.uid],
+    );
+    return r.rows.map((x) => ({
+      id: x.id,
+      title: x.title,
+      slug: x.slug,
+      url: `/p/${x.slug}`,
+      publishedVersion: x.published_version,
+      currentVersion: x.artifact_version,
+      publishedAt: x.published_at,
+      records: x.records,
+    }));
+  });
+
+  app.post("/api/conversations/:id/download", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const { wid, uid } = req.session!;
+    const c = await loadConv(req, id);
+    if (c.kind !== "build" || !c.artifact_html || !c.artifact_version) throw err(400, "NADA_PARA_BAIXAR");
+    const version: number = c.artifact_version;
+    const price = CONFIG.downloadCredits;
+    let charged = 0;
+    if (price > 0 && !(await downloadUnlocked(id, version))) {
+      // Business: o download conta no limite mensal da pessoa
+      const ws = await pool.query(
+        "select w.plan_id, m.monthly_credit_limit from workspaces w join memberships m on m.workspace_id = w.id where w.id = $1 and m.user_id = $2",
+        [wid, uid],
+      );
+      const limit = isBusinessPlan(ws.rows[0]?.plan_id) ? (ws.rows[0].monthly_credit_limit as number | null) : null;
+      if (limit != null) {
+        const used = Number((await pool.query(MONTH_USAGE_SQL, [wid, uid])).rows[0].used);
+        if (used + price > limit) return reply.code(402).send({ error: "LIMITE_DO_MEMBRO", limit, used: Math.round(used * 100) / 100, needed: price });
+      }
+      // ID fixo por versão: dois cliques ao mesmo tempo cobram uma vez só
+      const actionId = `dl_${id}_v${version}`;
+      try {
+        charged = (await engine.chargeFixed(wid, actionId, price)).charged;
+      } catch (e) {
+        if (!(e instanceof InsufficientCreditsError)) throw e;
+        return reply.code(402).send({ error: "SALDO_INSUFICIENTE", needed: price, available: e.available });
+      }
+      await pool.query(
+        "insert into app_downloads (conversation_id, version, workspace_id, user_id, credits) values ($1,$2,$3,$4,$5) on conflict do nothing",
+        [id, version, wid, uid, charged],
+      );
+      if (charged > 0) {
+        await pool.query(
+          `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+           values ($1,$2,'build','download',0,0,0,0,$3,0,$4) on conflict (action_id) do nothing`,
+          [actionId, wid, charged, uid],
+        );
+      }
+      await audit(pool, wid, uid, "app.download", c.title, { version, credits: charged });
+    }
+    reply.header("cache-control", "no-store");
+    return { html: c.artifact_html, filename: `${slugify(c.title)}.html`, version, charged, balance: await engine.balance(wid) };
+  });
+
   // ---------- Business: histórico de auditoria ----------
 
   app.get("/api/audit", async (req) => {
@@ -1300,6 +1382,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   });
 
   await expertRoutes(app, { pool, catalog });
+  await skillRoutes(app, { pool });
   await appDataOwnerRoutes(app, { pool });
   await teamRoutes(app, { pool, setSession, monthUsageSql: MONTH_USAGE_SQL });
   await collaboratorRoutes(app, { pool, superAdmins: admins });

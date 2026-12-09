@@ -12,6 +12,8 @@ const schema = z.object({
   /** JSON: {"pro_100":"price_...","pro_200":"price_..."} */
   STRIPE_PRICES: z.string().default("{}"),
   USD_TO_BRL: z.coerce.number().default(5.5),
+  /** Créditos cobrados para baixar o código de um app (por versão; 0 = grátis). Publicar na Dohko é sempre grátis. */
+  DOWNLOAD_CREDITS: z.coerce.number().min(0).max(1000).default(5),
   /** Segredo para assinar a sessão de login. Gere com: openssl rand -hex 32 */
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET precisa de pelo menos 32 caracteres"),
   /** Chaves de IA, todas opcionais (nenhuma = modo simulado). Cada modelo vai primeiro pela chave direta do

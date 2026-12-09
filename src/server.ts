@@ -17,6 +17,7 @@ import { ssoProvidersFromEnv } from "./routes/sso.js";
 import { buildConfigStatus } from "./config-status.js";
 
 CONFIG.usdToBrl = env.USD_TO_BRL;
+CONFIG.downloadCredits = env.DOWNLOAD_CREDITS;
 
 const pool = createPool(env.DATABASE_URL);
 await migrate(pool);

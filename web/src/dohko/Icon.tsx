@@ -33,6 +33,7 @@ const EMOJI_ICON: Record<string, IconName> = {
   "💇": "calendar", "🍔": "receipt", "🪪": "id-card", "📦": "package", "🎯": "flag", "📋": "clipboard", "⚡": "zap",
   "📄": "file-text", "💼": "briefcase", "📈": "trending-up", "💰": "wallet", "📞": "phone", "✉️": "mail", "📧": "mail",
   "💡": "lightbulb", "🤝": "handshake", "🏛️": "landmark", "📚": "book-open", "👥": "users", "🩺": "stethoscope",
+  "✨": "sparkles", "📣": "messages", "🗣️": "users", "🗣": "users", "♿": "eye",
 };
 
 export function iconForEmoji(emoji: string | null | undefined, fallback: IconName = "bot"): IconName {

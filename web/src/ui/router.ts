@@ -5,12 +5,13 @@ import { useSyncExternalStore } from "react";
  * Cada tela tem endereço próprio: voltar/avançar do navegador funcionam, o F5 mantém a tela
  * e dá para abrir uma conversa em outra aba. A troca de tela não recarrega a página.
  */
-export type Route = { name: "home" } | { name: "conv"; id: string } | { name: "admin" };
+export type Route = { name: "home" } | { name: "conv"; id: string } | { name: "admin" } | { name: "apps" };
 
 export function parseRoute(pathname: string): Route {
   const conv = /^\/c\/([A-Za-z0-9_-]+)\/?$/.exec(pathname);
   if (conv) return { name: "conv", id: conv[1] };
   if (/^\/painel\/?$/.test(pathname)) return { name: "admin" };
+  if (/^\/meus-apps\/?$/.test(pathname)) return { name: "apps" };
   return { name: "home" };
 }
 
@@ -18,6 +19,7 @@ export const routePath = {
   home: () => "/",
   conv: (id: string) => `/c/${id}`,
   admin: () => "/painel",
+  apps: () => "/meus-apps",
 };
 
 const listeners = new Set<() => void>();

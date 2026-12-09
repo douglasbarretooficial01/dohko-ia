@@ -18,6 +18,12 @@ export const CONFIG = {
   planModePrice: 1,
   /** Folga aplicada à estimativa na hora de reservar créditos. */
   reserveBuffer: 1.5,
+  /**
+   * Download do código de um app do construtor (créditos por versão; só créditos pagos).
+   * Publicar e usar dentro da Dohko continua grátis: o download é cobrado para incentivar a hospedagem na suíte.
+   * 0 = download grátis. Em produção vem de DOWNLOAD_CREDITS.
+   */
+  downloadCredits: 5,
   /** Créditos grátis diários (renovam 00:00 America/Sao_Paulo). */
   dailyBuildCredits: 5,
   dailyChatCredits: 3,
