@@ -97,7 +97,7 @@ test/                  vitest; fixtures em test/fixtures
 - Margem, créditos diários, validades: `CONFIG` em `src/credits/config.ts`
 - **Preços** (decisão do dono, 09/12/2026, substitui a regra "15% abaixo da Lovable"): **quatro planos de preço fixo** em `PLAN_TABLE` (`src/credits/plans.ts`): Basic R$ 49 (50 créditos), Pro R$ 99 (110), Business R$ 199 (240), Enterprise R$ 249 (320). **O R$/crédito cai a cada plano.** Anual = 10× o mensal (créditos liberados todo mês). Recarga = R$/crédito do plano + ~15%. Valor do crédito (base custo → créditos) = R$/crédito do Basic; margem sobre a IA nunca abaixo de 55% (`test/pricing.test.ts`). Business e Enterprise têm os recursos Business (`BUSINESS_TIERS`). Os degraus antigos (`pro_100`… `business_10000`) ficam ocultos com `legacy: true`: quem já está neles continua, mas checkout e troca só aceitam os planos novos.
 - Plano anual: cobrado uma vez por ano; os créditos são liberados todo mês por `jobs.ts` (`next_plan_grant_at`), idempotente por mês.
-- Stripe: preços montados na hora (`price_data`), sem cadastro no painel; troca de plano por `subscriptions.update` com proporcional; nunca abrir segunda assinatura para o mesmo workspace.
+- Stripe: preços montados na hora (`price_data`), sem cadastro no painel; troca de plano por `subscriptions.update` com proporcional (a fatura da troca, `billing_reason = subscription_update`, dá só a diferença de créditos entre o plano novo e o anterior; rebaixar não dá nada; `grantPlanChange`); nunca abrir segunda assinatura para o mesmo workspace.
 - Modelos e IDs do OpenRouter: `src/llm/models.ts` ou `DOHKO_MODELS` no `.env`
 - Regras do Dohko One: `src/llm/router.ts`
 - Personalidade e regras do construtor: `src/llm/prompts.ts`
