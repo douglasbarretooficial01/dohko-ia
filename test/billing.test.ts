@@ -16,7 +16,8 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
   const pool = createPool(DB!);
   const engine = new CreditEngine(new PostgresRepo(pool));
   const real = new Stripe("sk_test_x");
-  const calls: { checkout: any[]; update: any[] } = { checkout: [], update: [] };
+  const calls: { checkout: any[]; update: any[]; products: any[] } = { checkout: [], update: [], products: [] };
+  const products = new Map<string, any>();
   const subs = new Map<string, any>();
   const fake = {
     webhooks: real.webhooks,
@@ -25,6 +26,15 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
     subscriptions: {
       retrieve: async (id: string) => subs.get(id),
       update: async (id: string, p: any) => (calls.update.push({ id, ...p }), subs.get(id)),
+    },
+    products: {
+      // como no Stripe: produto que não existe responde resource_missing
+      retrieve: async (id: string) => {
+        if (!products.has(id)) throw Object.assign(new Error("No such product"), { code: "resource_missing" });
+        return products.get(id);
+      },
+      create: async (p: any) => (calls.products.push(p), products.set(p.id, { ...p, active: true }), products.get(p.id)),
+      update: async (id: string, p: any) => (products.set(id, { ...products.get(id), ...p }), products.get(id)),
     },
     billingPortal: { sessions: { create: async () => ({ url: "https://billing.stripe.com/p" }) } },
   } as unknown as Stripe;
@@ -100,8 +110,11 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
       id: "sub_a",
       proration_behavior: "always_invoice",
       metadata: { plan_id: "pro_400" },
-      items: [{ id: "si_1", price_data: { currency: "brl", unit_amount: 47090, product: "prod_1", recurring: { interval: "month" } } }],
+      // não reaproveita o produto do checkout (nasce arquivado no Stripe): usa o produto fixo, ativo
+      items: [{ id: "si_1", price_data: { currency: "brl", unit_amount: 47090, product: "dohko_ia_plano", recurring: { interval: "month" } } }],
     });
+    expect(calls.products).toEqual([{ id: "dohko_ia_plano", name: "Dohko IA: plano" }]);
+    expect(products.get("dohko_ia_plano").active).toBe(true);
 
     // Stripe confirma o pagamento da troca → plano mensal, créditos do novo plano, agenda anual limpa
     subs.set("sub_a", { ...subs.get("sub_a"), metadata: { workspace_id: wid, plan_id: "pro_400" } });
@@ -111,6 +124,15 @@ describe.skipIf(!DB)("cobrança: checkout, plano anual e troca de plano", () => 
     expect(me.balance.general).toBe(700);
     const w = (await pool.query("select next_plan_grant_at from workspaces where id = $1", [wid])).rows[0];
     expect(w.next_plan_grant_at).toBeNull();
+  });
+
+  it("troca de plano reativa o produto fixo se ele foi arquivado no painel do Stripe", async () => {
+    products.set("dohko_ia_plano", { ...products.get("dohko_ia_plano"), active: false });
+    const r = await call("POST", "/api/billing/change", { planId: "pro_200" });
+    expect(r.statusCode).toBe(200);
+    expect(products.get("dohko_ia_plano").active).toBe(true);
+    expect(calls.products).toHaveLength(1); // não cria outro
+    expect(calls.update.at(-1).items[0].price_data.product).toBe("dohko_ia_plano");
   });
 
   it("portal do Stripe e cancelamento", async () => {
