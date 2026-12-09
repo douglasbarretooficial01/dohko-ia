@@ -16,7 +16,7 @@ import { appDataOwnerRoutes, previewApi } from "./appdata.js";
 import { autofixRequest, autofixUserNote, BUILDER_SYSTEM, CHAT_SYSTEM, extractHtml, stripHtmlBlock } from "../llm/prompts.js";
 import { approxInputTokens, approxTokens, type ChatMsg, type ContentPart, type LLMProvider } from "../llm/provider.js";
 import { CONFIG } from "../credits/config.js";
-import { isBusinessPlan } from "../credits/plans.js";
+import { isBusinessPlan, SELLABLE_PLANS } from "../credits/plans.js";
 import { audit } from "../audit.js";
 import { attachmentBlock, extract, slugify, UploadError } from "../uploads.js";
 import { expertRoutes, expertSystemPrompt, loadExpertContext } from "./experts.js";
@@ -377,7 +377,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     },
   }));
 
-  app.get("/api/plans", async () => Object.values(PLANS).filter((p) => p.priceBRL > 0));
+  app.get("/api/plans", async () => SELLABLE_PLANS());
 
   app.get("/api/ledger", async (req) => {
     const r = await pool.query(

@@ -1,75 +1,69 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "../src/credits/config.js";
-import {
-  BUSINESS_TOPUP_PRICE_BRL,
-  LOVABLE_BUSINESS_MULTIPLIER,
-  LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT,
-  isBusinessPlan,
-  CREDIT_VALUE_BRL,
-  DISCOUNT,
-  floorTo90,
-  LOVABLE_ANNUAL_MONTHS,
-  LOVABLE_PRO_USD,
-  LOVABLE_TOPUP_USD_PER_CREDIT,
-  PLANS,
-  REFERENCE_RATE,
-  TOPUP_PRICE_BRL,
-} from "../src/credits/plans.js";
+import { ANNUAL_MONTHS, CREDIT_VALUE_BRL, isBusinessPlan, PLAN_TABLE, PLANS, SELLABLE_PLANS } from "../src/credits/plans.js";
 
-describe("tabela de preços: 15% abaixo da Lovable em todas as frentes", () => {
-  it("arredonda sempre para baixo até ,90", () => {
-    expect(floorTo90(117.79)).toBeCloseTo(116.9, 2);
-    expect(floorTo90(117.95)).toBeCloseTo(117.9, 2);
-    expect(floorTo90(117.9)).toBeCloseTo(117.9, 2);
+/** Custo de IA que 1 crédito cobre (o motor converte custo → créditos com a margem alvo sobre o valor do crédito). */
+const AI_COST_PER_CREDIT = CREDIT_VALUE_BRL * (1 - CONFIG.targetGrossMargin);
+const perCredit = (tier: string) => PLANS[tier].priceBRL / PLANS[tier].monthlyCredits;
+
+describe("tabela de planos: Basic, Pro, Business e Enterprise (decisão do dono, 09/12/2026)", () => {
+  it("preços e créditos combinados", () => {
+    expect(PLAN_TABLE.map((p) => [p.tier, p.priceBRL, p.credits])).toEqual([
+      ["basic", 49, 50],
+      ["pro", 99, 110],
+      ["business", 199, 240],
+      ["enterprise", 249, 320],
+    ]);
   });
 
-  it("tem os 11 degraus da Lovable, mensal e anual", () => {
-    for (const t of LOVABLE_PRO_USD) {
-      expect(PLANS[`pro_${t.credits}`]).toMatchObject({ interval: "month", monthlyCredits: t.credits });
-      expect(PLANS[`pro_${t.credits}_anual`]).toMatchObject({ interval: "year", monthlyCredits: t.credits });
-    }
-    expect(Object.values(PLANS).filter((p) => p.priceBRL > 0)).toHaveLength(44); // 11 degraus × mensal/anual × Pro/Business
-  });
-
-  it("cada degrau mensal e anual custa no máximo 85% do preço da Lovable no câmbio de referência", () => {
-    for (const t of LOVABLE_PRO_USD) {
-      const lovMonthly = t.monthlyUSD * REFERENCE_RATE;
-      const lovAnnual = lovMonthly * LOVABLE_ANNUAL_MONTHS;
-      expect(PLANS[`pro_${t.credits}`].priceBRL).toBeLessThanOrEqual(lovMonthly * (1 - DISCOUNT));
-      expect(PLANS[`pro_${t.credits}_anual`].priceBRL).toBeLessThanOrEqual(lovAnnual * (1 - DISCOUNT));
-      // e não fica barato demais por erro de conta (desconto entre 15% e 16%)
-      expect(PLANS[`pro_${t.credits}`].priceBRL).toBeGreaterThan(lovMonthly * 0.84);
+  it("o R$ por crédito cai a cada plano, no plano e na recarga", () => {
+    for (let i = 1; i < PLAN_TABLE.length; i++) {
+      const [prev, cur] = [PLAN_TABLE[i - 1], PLAN_TABLE[i]];
+      expect(cur.priceBRL / cur.credits).toBeLessThan(prev.priceBRL / prev.credits);
+      expect(cur.priceBRL).toBeGreaterThan(prev.priceBRL);
+      expect(cur.topupBRL).toBeLessThan(prev.topupBRL);
     }
   });
 
-  it("Business: cada degrau no máximo 85% do Business da Lovable (2× o Pro)", () => {
-    for (const t of LOVABLE_PRO_USD) {
-      const lovMonthly = t.monthlyUSD * LOVABLE_BUSINESS_MULTIPLIER * REFERENCE_RATE;
-      const m = PLANS[`business_${t.credits}`];
-      const a = PLANS[`business_${t.credits}_anual`];
-      expect(m).toMatchObject({ tier: "business", interval: "month", monthlyCredits: t.credits });
-      expect(m.priceBRL).toBeLessThanOrEqual(lovMonthly * (1 - DISCOUNT));
-      expect(m.priceBRL).toBeGreaterThan(lovMonthly * 0.84);
-      expect(a.priceBRL).toBeLessThanOrEqual(lovMonthly * LOVABLE_ANNUAL_MONTHS * (1 - DISCOUNT));
-    }
-    expect(BUSINESS_TOPUP_PRICE_BRL).toBeLessThanOrEqual(LOVABLE_BUSINESS_TOPUP_USD_PER_CREDIT * REFERENCE_RATE * (1 - DISCOUNT));
-    expect(PLANS.business_100.priceBRL).toBe(234.9);
-    expect(BUSINESS_TOPUP_PRICE_BRL).toBe(2.82);
-    expect(isBusinessPlan("business_400_anual")).toBe(true);
-    expect(isBusinessPlan("pro_400")).toBe(false);
-    expect(isBusinessPlan("free")).toBe(false);
+  it("recarga nunca sai mais barata que o crédito do próprio plano", () => {
+    for (const p of PLAN_TABLE) expect(p.topupBRL).toBeGreaterThan(p.priceBRL / p.credits);
   });
 
-  it("recarga avulsa e crédito de referência também 15% abaixo", () => {
-    expect(TOPUP_PRICE_BRL).toBeLessThanOrEqual(LOVABLE_TOPUP_USD_PER_CREDIT * REFERENCE_RATE * (1 - DISCOUNT));
-    expect(CREDIT_VALUE_BRL).toBeLessThanOrEqual((25 / 100) * REFERENCE_RATE * (1 - DISCOUNT));
+  it("margem sobre a IA: mensal nunca abaixo de 55%, anual (2 meses grátis) nunca abaixo de 45%", () => {
+    for (const p of SELLABLE_PLANS()) {
+      const monthly = p.interval === "year" ? p.priceBRL / 12 : p.priceBRL;
+      const margin = 1 - AI_COST_PER_CREDIT / (monthly / p.monthlyCredits);
+      expect(margin, p.id).toBeGreaterThanOrEqual(0.45);
+      if (p.interval === "month") expect(margin, p.id).toBeGreaterThanOrEqual(0.55);
+    }
+  });
+
+  it("anual = 10× o mensal, créditos mensais iguais", () => {
+    for (const p of PLAN_TABLE) {
+      expect(PLANS[`${p.tier}_anual`]).toMatchObject({ interval: "year", priceBRL: p.priceBRL * ANNUAL_MONTHS, monthlyCredits: p.credits });
+    }
+  });
+
+  it("vende só os 8 planos novos; os degraus antigos continuam existindo, ocultos", () => {
+    expect(SELLABLE_PLANS().map((p) => p.id).sort()).toEqual(
+      ["basic", "basic_anual", "business", "business_anual", "enterprise", "enterprise_anual", "pro", "pro_anual"],
+    );
+    expect(PLANS.business_10000).toMatchObject({ legacy: true, tier: "business" });
+    expect(PLANS.pro_100.legacy).toBe(true);
+  });
+
+  it("valor do crédito = R$/crédito do Basic", () => {
+    expect(CREDIT_VALUE_BRL).toBe(0.98);
     expect(CONFIG.creditValueBRL).toBe(CREDIT_VALUE_BRL);
+    expect(perCredit("enterprise")).toBeLessThan(perCredit("basic"));
   });
 
-  it("valores para conferência rápida", () => {
-    expect(PLANS.pro_100.priceBRL).toBe(116.9);
-    expect(PLANS.pro_100_anual.priceBRL).toBe(1176.9);
-    expect(PLANS.pro_10000.priceBRL).toBe(10600.9);
-    expect(TOPUP_PRICE_BRL).toBe(1.41);
+  it("recursos Business no Business e no Enterprise (e nos antigos Business)", () => {
+    expect(isBusinessPlan("business")).toBe(true);
+    expect(isBusinessPlan("enterprise_anual")).toBe(true);
+    expect(isBusinessPlan("business_100")).toBe(true);
+    expect(isBusinessPlan("pro")).toBe(false);
+    expect(isBusinessPlan("basic")).toBe(false);
+    expect(isBusinessPlan("free")).toBe(false);
   });
 });

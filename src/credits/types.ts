@@ -13,11 +13,13 @@ export interface Plan {
   interval: "month" | "year";
   /** Créditos do degrau (agrupa mensal e anual na tela). */
   tierCredits: number;
-  /** Linha do plano: Business libera privacidade reforçada, limites por pessoa, auditoria e login corporativo. */
-  tier: "free" | "pro" | "business";
-  /** Preço de referência da Lovable no mesmo período (US$), só para conferência interna. */
-  referenceUSD?: number;
+  tier: PlanTier;
+  /** Plano antigo: continua valendo para quem já está nele, mas não é vendido nem aceito em checkout/troca. */
+  legacy?: boolean;
 }
+
+/** Linha do plano. Business e Enterprise liberam privacidade reforçada, limites por pessoa, auditoria e login corporativo. */
+export type PlanTier = "free" | "basic" | "pro" | "business" | "enterprise";
 
 export interface ModelCall {
   model: string;

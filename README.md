@@ -69,13 +69,14 @@ docker compose logs api | grep redefinir
 
 ### Tabela de preços
 
-Os preços ficam 15% abaixo da Lovable em todos os degraus (mensal, anual e recarga), convertidos pelo câmbio de referência e arredondados para baixo. Para conferir no câmbio de hoje:
+| Plano | Mensal | Anual (2 meses grátis) | Créditos/mês | R$ por crédito | Recarga (R$/crédito) |
+|---|---|---|---|---|---|
+| Basic | R$ 49 | R$ 490 | 50 | 0,98 | 1,13 |
+| Pro | R$ 99 | R$ 990 | 110 | 0,90 | 1,04 |
+| Business | R$ 199 | R$ 1.990 | 240 | 0,83 | 0,95 |
+| Enterprise | R$ 249 | R$ 2.490 | 320 | 0,78 | 0,89 |
 
-```bash
-npm run check:pricing
-```
-
-Se o dólar cair a ponto de algum degrau perder o desconto, o comando avisa: atualize `REFERENCE_RATE` em `src/credits/plans.ts`.
+O crédito fica mais barato a cada plano. Business e Enterprise têm os recursos Business (privacidade reforçada, limite por pessoa, auditoria e login corporativo). A tabela fica em `PLAN_TABLE` (`src/credits/plans.ts`); `test/pricing.test.ts` garante que o R$/crédito cai a cada plano e que a margem sobre a IA não fica abaixo de 55%.
 
 ### Login corporativo (Business)
 
@@ -171,7 +172,7 @@ No Stripe, crie o webhook `https://ia.dohko.com.br/webhooks/stripe` (eventos `in
 | Regras do Dohko One (quando usar modelo forte) | `src/llm/router.ts` |
 | Personalidade da IA e regras do construtor | `src/llm/prompts.ts` |
 | Margem, valor do crédito, créditos diários, validades | `CONFIG` em `src/credits/config.ts` |
-| Planos e preço da recarga em R$ | `PLANS` em `src/credits/config.ts` |
+| Planos e preço da recarga em R$ | `PLAN_TABLE` em `src/credits/plans.ts` |
 | Câmbio | `USD_TO_BRL` no `.env` |
 
 ---

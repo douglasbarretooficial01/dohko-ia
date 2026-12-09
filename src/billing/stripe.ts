@@ -38,7 +38,7 @@ function recurringPrice(planId: string) {
 
 export async function createPlanCheckout(d: BillingDeps, workspaceId: string, planId: string) {
   const plan = PLANS[planId];
-  if (!plan || plan.priceBRL <= 0) throw bad(`PLANO_INEXISTENTE: ${planId}`);
+  if (!plan || plan.priceBRL <= 0 || plan.legacy) throw bad(`PLANO_INEXISTENTE: ${planId}`);
   const ws = await d.pool.query("select stripe_subscription_id from workspaces where id = $1", [workspaceId]);
   if (ws.rows[0]?.stripe_subscription_id) throw bad("JA_TEM_ASSINATURA_TROQUE_O_PLANO"); // evita duas assinaturas cobrando juntas
   const customer = await ensureCustomer(d, workspaceId);
@@ -75,7 +75,7 @@ async function ensurePlanProduct(stripe: Stripe): Promise<string> {
 /** Troca de plano de quem já assina: atualiza a assinatura com cobrança proporcional imediata. */
 export async function changePlan(d: BillingDeps, workspaceId: string, planId: string) {
   const plan = PLANS[planId];
-  if (!plan || plan.priceBRL <= 0) throw bad(`PLANO_INEXISTENTE: ${planId}`);
+  if (!plan || plan.priceBRL <= 0 || plan.legacy) throw bad(`PLANO_INEXISTENTE: ${planId}`);
   const ws = await d.pool.query("select stripe_subscription_id, plan_id from workspaces where id = $1", [workspaceId]);
   const subId = ws.rows[0]?.stripe_subscription_id;
   if (!subId) throw bad("SEM_ASSINATURA");

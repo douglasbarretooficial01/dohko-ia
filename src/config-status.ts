@@ -1,4 +1,4 @@
-import { REFERENCE_RATE, REFERENCE_RATE_DATE } from "./credits/plans.js";
+import { PLAN_TABLE } from "./credits/plans.js";
 
 /** Um item do checklist de configuração. Nunca contém o valor de uma chave. */
 export interface StatusItem {
@@ -99,8 +99,8 @@ export function buildConfigStatus(i: StatusInput): StatusItem[] {
       label: "Tabela de preços",
       ok: true,
       required: false,
-      detail: `15% abaixo da Lovable no câmbio de referência R$ ${REFERENCE_RATE} (${REFERENCE_RATE_DATE}).`,
-      howTo: "Confira no câmbio de hoje com: npm run check:pricing",
+      detail: PLAN_TABLE.map((p) => `${p.name} R$ ${p.priceBRL} (${p.credits} créditos)`).join(" · "),
+      howTo: "Ajuste em PLAN_TABLE (src/credits/plans.ts).",
     },
   ];
 }

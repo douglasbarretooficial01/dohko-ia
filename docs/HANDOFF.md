@@ -27,7 +27,7 @@ Posicionamento decidido em 28/11: **"a Lovable faz o app; a Dohko faz o app que 
 | **Especialistas** | Assistentes com instruções e base de conhecimento (arquivos até 25 MB); consultáveis por outros apps da Dohko via `x-api-key` (`src/routes/integrations.ts`) |
 | **Equipes** | Convite por link, **cadastro com senha provisória** (lista "Nome, e-mail", mensagem pronta para WhatsApp, troca obrigatória no 1º acesso), troca de workspace, limite de créditos por pessoa |
 | **Contas** | Cadastro, login, esqueci minha senha (e-mail pelo Resend ou link no log), trocar senha logado, sessões derrubadas na troca |
-| **Créditos e preços** | Motor `estimate → reserve → settle/release`, créditos em reais. Tabela **15% abaixo da Lovable** em todos os degraus (Pro 100 = R$ 116,90/mês; Business = 2× Pro; anual = 10 meses; recargas). `npm run check:pricing` confere no câmbio do dia |
+| **Créditos e preços** | Motor `estimate → reserve → settle/release`, créditos em reais. Quatro planos (09/12/2026): **Basic R$ 49 / 50 créditos, Pro R$ 99 / 110, Business R$ 199 / 240, Enterprise R$ 249 / 320**, crédito mais barato a cada plano; anual = 10 meses; recarga por plano. Degraus antigos ocultos (legacy) |
 | **Cobrança** | Stripe com preços montados na hora, troca de plano, portal, recarga, webhooks (testado com Stripe falso) |
 | **Business** | Privacidade reforçada no OpenRouter (ZDR), auditoria, limite por pessoa, login corporativo Google/Microsoft |
 | **IA** | OpenRouter (Claude, GPT, Gemini) **ou** chave da Anthropic direto (só Claude Haiku e Sonnet) **ou** modo simulado |
