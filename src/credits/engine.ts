@@ -100,11 +100,11 @@ export class CreditEngine {
   // ---------- Fluxo de uma ação: reserve → executa → settle ----------
 
   /** Reserva créditos antes de executar. Lança InsufficientCreditsError se não houver saldo. */
-  reserve(workspaceId: string, actionId: string, mode: Mode, amount: number) {
+  reserve(workspaceId: string, actionId: string, mode: Mode, amount: number, paidOnly = false) {
     return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
       const existing = await tx.getHold(actionId);
       if (existing) return existing;
-      const movements = await this.take(tx, workspaceId, mode, amount, actionId, "hold");
+      const movements = await this.take(tx, workspaceId, mode, amount, actionId, "hold", paidOnly);
       const hold: Hold = { actionId, workspaceId, mode, movements, total: amount, createdAt: this.clock() };
       await tx.saveHold(hold);
       return hold;
@@ -146,6 +146,23 @@ export class CreditEngine {
     return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
       const idem = `fixed:${actionId}`;
       if (await tx.seen(idem)) return { charged: 0, duplicate: true };
+      const value = round2(amount);
+      if (value > 0) await this.take(tx, workspaceId, "build", value, actionId, "debit", true);
+      await tx.markSeen(idem);
+      return { charged: value, duplicate: false };
+    });
+  }
+
+  /**
+   * Fecha uma ação de preço fixo que foi reservada com paidOnly (ex.: envio ao GitHub):
+   * devolve a reserva e debita o valor exato dos créditos pagos. Idempotente por actionId.
+   */
+  settleFixed(workspaceId: string, actionId: string, amount: number) {
+    return this.repo.withWorkspaceLock(workspaceId, async (tx) => {
+      const idem = `settle:${actionId}`;
+      if (await tx.seen(idem)) return { charged: 0, duplicate: true };
+      const hold = await tx.getHold(actionId);
+      if (hold) await this.giveBack(tx, hold, "release");
       const value = round2(amount);
       if (value > 0) await this.take(tx, workspaceId, "build", value, actionId, "debit", true);
       await tx.markSeen(idem);

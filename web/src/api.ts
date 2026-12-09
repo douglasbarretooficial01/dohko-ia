@@ -218,7 +218,19 @@ export interface Conversation {
   skillIds?: string[];
   /** download pago do código (só apps): preço por versão e se a versão atual já foi liberada */
   download?: DownloadInfo | null;
+  /** envio do código ao GitHub (só apps): preço por versão, versão atual já paga e último repositório usado */
+  github?: (DownloadInfo & { lastRepo: string | null }) | null;
+  /** hospedagem paga do app (R$ por mês) */
+  hosting?: HostingInfo | null;
   messages: Message[];
+}
+export interface HostingInfo {
+  priceBRL: number;
+  active: boolean;
+  until: string | null;
+  renews: boolean;
+  /** publicado antes da cobrança: período de cortesia, sem assinatura */
+  trial?: boolean;
 }
 export interface DownloadInfo {
   price: number;
@@ -257,6 +269,10 @@ export interface HostedApp {
   currentVersion: number;
   publishedAt: string;
   records: number;
+  hostingActive: boolean;
+  hostingUntil: string | null;
+  hostingRenews: boolean;
+  hostingTrial?: boolean;
 }
 
 export interface AuditEntry {
@@ -391,7 +407,11 @@ export const api = {
   updateSkill: (id: string, b: SkillInput) => req("PATCH", `/api/skills/${encodeURIComponent(id)}`, b),
   deleteSkill: (id: string) => req("DELETE", `/api/skills/${encodeURIComponent(id)}`),
   setConversationSkills: (id: string, skillIds: string[]) => req<{ skillIds: string[] }>("PUT", `/api/conversations/${id}/skills`, { skillIds }),
-  hostedApps: () => req<HostedApp[]>("GET", "/api/apps"),
+  hostedApps: () => req<{ hostingPriceBRL: number; apps: HostedApp[] }>("GET", "/api/apps"),
+  hostingCheckout: (id: string) => req<{ url: string }>("POST", `/api/conversations/${id}/hosting/checkout`),
+  cancelHosting: (id: string) => req<{ ok: true; until: string | null }>("DELETE", `/api/conversations/${id}/hosting`),
+  githubPush: (id: string, b: { token: string; repo: string; branch: string; path: string }) =>
+    req<{ ok: true; commitUrl: string | null; version: number; charged: number; balance: Balance }>("POST", `/api/conversations/${id}/github`, b),
   download: (id: string) => req<{ html: string; filename: string; version: number; charged: number; balance: Balance }>("POST", `/api/conversations/${id}/download`),
   publish: (id: string) => req<{ slug: string; url: string; version: number }>("POST", `/api/conversations/${id}/publish`),
   unpublish: (id: string) => req("DELETE", `/api/conversations/${id}/publish`),

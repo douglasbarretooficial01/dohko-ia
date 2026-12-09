@@ -8,6 +8,7 @@ import { createPool } from "../src/db/pool.js";
 import { ModelCatalog } from "../src/llm/models.js";
 import { MockProvider, type LLMProvider, type StreamOptions } from "../src/llm/provider.js";
 import { BUILTIN_SKILLS, skillsSystemNote } from "../src/routes/skills.js";
+import { handleStripeEvent } from "../src/billing/stripe.js";
 
 describe("cobrança fixa (download)", () => {
   const WS = "ws_dl";
@@ -63,7 +64,27 @@ describe.skipIf(!DB)("habilidades, apps no ar e download pago (/api)", () => {
       return mock.stream(opts, onDelta);
     },
   };
-  const app = buildApp({ pool, engine, apiKey: "k".repeat(20), catalog: new ModelCatalog(), provider, sessionSecret: "s".repeat(40) });
+  // Stripe falso: guarda os checkouts e as atualizações de assinatura
+  const stripeCalls = { checkout: [] as any[], update: [] as any[] };
+  let hostingMeta: Record<string, string> = {};
+  const fakeStripe: any = {
+    customers: { create: async () => ({ id: "cus_1" }) },
+    checkout: { sessions: { create: async (p: any) => (stripeCalls.checkout.push(p), { url: "https://checkout.stripe.com/h" }) } },
+    subscriptions: {
+      retrieve: async (id: string) => ({ id, metadata: hostingMeta }),
+      update: async (id: string, p: any) => (stripeCalls.update.push({ id, ...p }), { id }),
+    },
+  };
+  // GitHub falso: responde conforme `gh.next`
+  const gh = { calls: [] as { url: string; init?: RequestInit }[], getStatus: 404, getSha: "", putStatus: 201 };
+  const githubFetch = (async (url: string, init?: RequestInit) => {
+    gh.calls.push({ url: String(url), init });
+    const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    if (!init?.method || init.method === "GET") return gh.getStatus === 200 ? json(200, { sha: gh.getSha }) : json(gh.getStatus, { message: "x" });
+    return gh.putStatus < 300 ? json(gh.putStatus, { commit: { html_url: "https://github.com/ana/loja/commit/abc123" } }) : json(gh.putStatus, { message: "x" });
+  }) as unknown as typeof fetch;
+  const app = buildApp({ pool, engine, apiKey: "k".repeat(20), catalog: new ModelCatalog(), provider, sessionSecret: "s".repeat(40), stripe: fakeStripe, appUrl: "http://localhost:3000", githubFetch });
+  const billingDeps = () => ({ stripe: fakeStripe, pool, engine, prices: {}, appUrl: "http://localhost:3000" });
   let cookie = "";
   let other = "";
   let wid = "";
@@ -156,15 +177,66 @@ describe.skipIf(!DB)("habilidades, apps no ar e download pago (/api)", () => {
   // ---------- apps no ar e download ----------
 
   let appId = "";
-  it("app publicado aparece em Meus apps no ar", async () => {
+  let slug = "";
+  it("publicar exige hospedagem paga (R$ por mês)", async () => {
     appId = await newConv("build");
     expect((await call("POST", `/api/conversations/${appId}/template`, { template: "cardapio" })).statusCode).toBe(200);
-    expect((await call("GET", "/api/apps")).json()).toEqual([]);
-    const pub = (await call("POST", `/api/conversations/${appId}/publish`)).json();
-    const apps = (await call("GET", "/api/apps")).json();
-    expect(apps).toHaveLength(1);
-    expect(apps[0]).toEqual(expect.objectContaining({ id: appId, slug: pub.slug, url: `/p/${pub.slug}`, publishedVersion: 1, currentVersion: 1, records: 0 }));
-    expect((await call("GET", "/api/apps", undefined, other)).json()).toEqual([]);
+    expect((await call("GET", `/api/conversations/${appId}`)).json().hosting).toEqual({ priceBRL: CONFIG.hostingMonthlyBRL, active: false, until: null, renews: false, trial: false });
+    const pub = await call("POST", `/api/conversations/${appId}/publish`);
+    expect(pub.statusCode).toBe(402);
+    expect(pub.json().error).toBe("HOSPEDAGEM_NECESSARIA");
+    expect((await call("GET", "/api/apps")).json()).toEqual({ hostingPriceBRL: CONFIG.hostingMonthlyBRL, apps: [] });
+  });
+
+  it("checkout da hospedagem é uma assinatura mensal do app", async () => {
+    const r = await call("POST", `/api/conversations/${appId}/hosting/checkout`);
+    expect(r.json().url).toContain("checkout.stripe.com");
+    const p = stripeCalls.checkout.at(-1);
+    expect(p.mode).toBe("subscription");
+    expect(p.line_items[0].price_data).toEqual(expect.objectContaining({ currency: "brl", unit_amount: Math.round(CONFIG.hostingMonthlyBRL * 100), recurring: { interval: "month" } }));
+    expect(p.subscription_data.metadata).toEqual({ kind: "hosting", workspace_id: wid, conversation_id: appId });
+    // conversa de outra pessoa
+    expect((await call("POST", `/api/conversations/${appId}/hosting/checkout`, undefined, other)).statusCode).toBe(404);
+  });
+
+  it("pagamento confirmado publica o app e ele aparece em Apps no ar", async () => {
+    hostingMeta = { kind: "hosting", workspace_id: wid, conversation_id: appId };
+    const end = Math.floor(Date.now() / 1000) + 30 * 86400;
+    const invoice = { id: "in_h1", parent: { subscription_details: { subscription: "sub_h1" } }, lines: { data: [{ period: { end } }] } };
+    const res = await handleStripeEvent(billingDeps() as any, { type: "invoice.paid", data: { object: invoice } } as any);
+    expect(res).toEqual({ hosting: appId });
+    // repetir o evento não muda nada
+    await handleStripeEvent(billingDeps() as any, { type: "invoice.paid", data: { object: invoice } } as any);
+
+    const conv = (await call("GET", `/api/conversations/${appId}`)).json();
+    expect(conv.published).not.toBeNull();
+    expect(conv.hosting).toEqual(expect.objectContaining({ active: true, renews: true }));
+    slug = conv.published.slug;
+    expect((await app.inject({ method: "GET", url: `/p/${slug}` })).statusCode).toBe(200);
+    const list = (await call("GET", "/api/apps")).json();
+    expect(list.apps).toHaveLength(1);
+    expect(list.apps[0]).toEqual(expect.objectContaining({ id: appId, slug, url: `/p/${slug}`, publishedVersion: 1, currentVersion: 1, records: 0, hostingActive: true, hostingRenews: true }));
+    expect((await call("GET", "/api/apps", undefined, other)).json().apps).toEqual([]);
+    expect((await call("POST", `/api/conversations/${appId}/hosting/checkout`)).json().error).toBe("HOSPEDAGEM_JA_CONTRATADA");
+    // com hospedagem ativa, atualizar a publicação é livre
+    expect((await call("POST", `/api/conversations/${appId}/publish`)).statusCode).toBe(200);
+  });
+
+  it("cancelar mantém no ar até o fim do período; vencida, o app sai do ar", async () => {
+    expect((await call("DELETE", `/api/conversations/${appId}/hosting`)).statusCode).toBe(200);
+    expect(stripeCalls.update.at(-1)).toEqual({ id: "sub_h1", cancel_at_period_end: true });
+    expect((await call("GET", `/api/conversations/${appId}`)).json().hosting).toEqual(expect.objectContaining({ active: true, renews: false }));
+    expect((await app.inject({ method: "GET", url: `/p/${slug}` })).statusCode).toBe(200);
+
+    await pool.query("update conversations set hosting_paid_until = now() - interval '10 days' where id = $1", [appId]);
+    const page = await app.inject({ method: "GET", url: `/p/${slug}` });
+    expect(page.statusCode).toBe(402);
+    expect(page.body).toContain("App fora do ar");
+    const rec = await app.inject({ method: "POST", url: `/apps/live/${slug}/records/pedidos`, headers: { "content-type": "application/json" }, payload: JSON.stringify({ data: { item: "x" } }) });
+    expect(rec.statusCode).toBe(404);
+    expect((await call("POST", `/api/conversations/${appId}/publish`)).json().error).toBe("HOSPEDAGEM_NECESSARIA");
+    // renovou: volta ao ar
+    await pool.query("update conversations set hosting_paid_until = now() + interval '20 days' where id = $1", [appId]);
   });
 
   it("download exige créditos pagos (os grátis do dia não servem)", async () => {
@@ -207,6 +279,50 @@ describe.skipIf(!DB)("habilidades, apps no ar e download pago (/api)", () => {
     expect(a.json().charged + b.json().charged).toBe(CONFIG.downloadCredits);
     const debits = await pool.query("select sum(amount)::float as s from credit_ledger where action_id = $1 and type = 'debit'", [`dl_${appId}_v2`]);
     expect(debits.rows[0].s).toBe(-CONFIG.downloadCredits);
+  });
+
+  it("GitHub: cobra uma vez por versão e envia o código", async () => {
+    const before = (await call("GET", "/api/me")).json().balance.general;
+    const token = "ghp_" + "a".repeat(36);
+    const r = await call("POST", `/api/conversations/${appId}/github`, { token, repo: "ana/loja" });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual(expect.objectContaining({ ok: true, commitUrl: "https://github.com/ana/loja/commit/abc123", version: 2, charged: CONFIG.githubCredits }));
+    expect(r.json().balance.general).toBe(before - CONFIG.githubCredits);
+    const put = gh.calls.at(-1)!;
+    expect(put.url).toBe("https://api.github.com/repos/ana/loja/contents/index.html");
+    expect((put.init!.headers as any).authorization).toBe(`Bearer ${token}`);
+    const body = JSON.parse(String(put.init!.body));
+    const stored = await pool.query("select artifact_html from conversations where id = $1", [appId]);
+    expect(Buffer.from(body.content, "base64").toString("utf8")).toBe(stored.rows[0].artifact_html);
+    expect(body.branch).toBe("main");
+    expect(body.sha).toBeUndefined();
+
+    // de novo, mesma versão: não cobra e atualiza o arquivo existente (sha)
+    gh.getStatus = 200;
+    gh.getSha = "sha_antigo";
+    const again = (await call("POST", `/api/conversations/${appId}/github`, { token, repo: "ana/loja", branch: "dohko", path: "app/index.html" })).json();
+    expect(again.charged).toBe(0);
+    expect(JSON.parse(String(gh.calls.at(-1)!.init!.body))).toEqual(expect.objectContaining({ sha: "sha_antigo", branch: "dohko" }));
+    expect((await call("GET", `/api/conversations/${appId}`)).json().github).toEqual({ price: CONFIG.githubCredits, unlocked: true, lastRepo: "ana/loja" });
+
+    // o token nunca fica salvo
+    const log = await pool.query("select meta from audit_log where action = 'app.github'");
+    expect(JSON.stringify(log.rows)).not.toContain(token);
+    expect(log.rows[0].meta).toEqual(expect.objectContaining({ repo: "ana/loja", version: 2 }));
+  });
+
+  it("GitHub: recusa do GitHub não cobra; entrada inválida é recusada", async () => {
+    await call("POST", `/api/conversations/${appId}/messages`, { content: "Agora deixe o fundo branco" });
+    const before = (await call("GET", "/api/me")).json().balance.general;
+    gh.getStatus = 401;
+    const r = await call("POST", `/api/conversations/${appId}/github`, { token: "ghp_" + "b".repeat(36), repo: "ana/loja" });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe("GITHUB_TOKEN_INVALIDO");
+    expect((await call("GET", "/api/me")).json().balance.general).toBe(before);
+    expect((await pool.query("select 1 from credit_holds where action_id = $1", [`gh_${appId}_v3`])).rowCount).toBe(0);
+    gh.getStatus = 404;
+    expect((await call("POST", `/api/conversations/${appId}/github`, { token: "ghp_" + "b".repeat(36), repo: "../etc" })).statusCode).toBe(400);
+    expect((await call("POST", `/api/conversations/${appId}/github`, { token: "ghp_" + "b".repeat(36), repo: "ana/loja", path: "../x.html" })).statusCode).toBe(400);
   });
 
   it("não baixa conversa de chat nem app de outra pessoa", async () => {

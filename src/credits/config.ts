@@ -24,6 +24,15 @@ export const CONFIG = {
    * 0 = download grátis. Em produção vem de DOWNLOAD_CREDITS.
    */
   downloadCredits: 5,
+  /** Envio do código para um repositório do GitHub (créditos por versão; só créditos pagos). 0 = grátis. Env GITHUB_CREDITS. */
+  githubCredits: 5,
+  /**
+   * Hospedagem de cada app publicado, em R$ por mês (assinatura do Stripe por app). Decisão do dono, 09/12/2026.
+   * 0 = hospedagem grátis (publicar não exige pagamento). Env HOSTING_PRICE_BRL.
+   */
+  hostingMonthlyBRL: 59,
+  /** Dias de tolerância depois do fim do período pago (o Stripe ainda tenta cobrar o cartão). */
+  hostingGraceDays: 3,
   /** Créditos grátis diários (renovam 00:00 America/Sao_Paulo). */
   dailyBuildCredits: 5,
   dailyChatCredits: 3,

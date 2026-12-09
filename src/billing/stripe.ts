@@ -1,8 +1,10 @@
 import Stripe from "stripe";
 import type pg from "pg";
-import { PLANS } from "../credits/config.js";
+import { CONFIG, PLANS } from "../credits/config.js";
 import type { CreditEngine } from "../credits/engine.js";
 import { audit } from "../audit.js";
+import { randomUUID } from "node:crypto";
+import { slugify } from "../uploads.js";
 
 const bad = (msg: string) => Object.assign(new Error(msg), { statusCode: 400 });
 
@@ -110,6 +112,44 @@ export async function createTopupCheckout(d: BillingDeps, workspaceId: string, c
   return s.url;
 }
 
+/**
+ * Checkout da hospedagem de um app (assinatura mensal própria, separada da assinatura do plano).
+ * Quando o Stripe confirmar o pagamento (invoice.paid), o app é publicado e fica no ar até o fim do período.
+ */
+export async function createHostingCheckout(d: BillingDeps, workspaceId: string, conversationId: string, title: string) {
+  if (CONFIG.hostingMonthlyBRL <= 0) throw bad("HOSPEDAGEM_GRATIS");
+  const c = await d.pool.query("select hosting_subscription_id, hosting_canceled from conversations where id = $1 and workspace_id = $2", [conversationId, workspaceId]);
+  if (!c.rowCount) throw Object.assign(new Error("CONVERSA_NAO_ENCONTRADA"), { statusCode: 404 });
+  if (c.rows[0].hosting_subscription_id && !c.rows[0].hosting_canceled) throw bad("HOSPEDAGEM_JA_CONTRATADA"); // evita duas assinaturas para o mesmo app
+  const customer = await ensureCustomer(d, workspaceId);
+  const meta = { kind: "hosting", workspace_id: workspaceId, conversation_id: conversationId };
+  const s = await d.stripe.checkout.sessions.create({
+    mode: "subscription",
+    customer,
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "brl",
+          unit_amount: Math.round(CONFIG.hostingMonthlyBRL * 100),
+          recurring: { interval: "month" },
+          product_data: { name: `Hospedagem Dohko: ${title.slice(0, 80)}` },
+        },
+      },
+    ],
+    subscription_data: { metadata: meta },
+    metadata: meta,
+    success_url: `${d.appUrl}/c/${conversationId}?pagamento=hospedagem`,
+    cancel_url: `${d.appUrl}/c/${conversationId}?pagamento=cancelado`,
+  });
+  return s.url;
+}
+
+/** Cancela a hospedagem no fim do período já pago (o app continua no ar até lá). */
+export async function cancelHosting(d: BillingDeps, subscriptionId: string) {
+  await d.stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true });
+}
+
 function subscriptionIdOf(invoice: Stripe.Invoice): string | null {
   const parent = (invoice as any).parent?.subscription_details?.subscription;
   const legacy = (invoice as any).subscription;
@@ -126,6 +166,7 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
       const subId = subscriptionIdOf(invoice);
       if (!subId) return { ignored: "invoice_sem_assinatura" };
       const sub = await d.stripe.subscriptions.retrieve(subId);
+      if (sub.metadata?.kind === "hosting") return hostingPaid(d, sub.metadata, subId, invoice);
       const { workspace_id, plan_id } = sub.metadata;
       if (!workspace_id || !plan_id) return { ignored: "assinatura_sem_metadata" };
       const plan = PLANS[plan_id];
@@ -161,6 +202,11 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
     // Assinatura cancelada → volta ao grátis (créditos já concedidos seguem até vencer)
     case "customer.subscription.deleted": {
       const sub = event.data.object as Stripe.Subscription;
+      if (sub.metadata?.kind === "hosting") {
+        // o app continua no ar até o fim do período pago (hosting_paid_until)
+        await d.pool.query("update conversations set hosting_canceled = true where hosting_subscription_id = $1", [sub.id]);
+        return { hostingCanceled: sub.id };
+      }
       const ws = await d.pool.query("select id from workspaces where stripe_subscription_id = $1", [sub.id]);
       if (ws.rowCount) await audit(d.pool, ws.rows[0].id, null, "plan.cancel");
       await d.pool.query(
@@ -172,4 +218,28 @@ export async function handleStripeEvent(d: BillingDeps, event: Stripe.Event) {
     default:
       return { ignored: event.type };
   }
+}
+
+/** Hospedagem paga: estende o período e publica o app (se ainda não estava publicado). Idempotente. */
+async function hostingPaid(d: BillingDeps, meta: Record<string, string>, subId: string, invoice: Stripe.Invoice) {
+  const { workspace_id, conversation_id } = meta;
+  if (!workspace_id || !conversation_id) return { ignored: "hospedagem_sem_metadata" };
+  const periodEnd = invoice.lines?.data?.[0]?.period?.end;
+  const r = await d.pool.query(
+    `update conversations set hosting_subscription_id = $3, hosting_canceled = false,
+       hosting_paid_until = greatest(coalesce(hosting_paid_until, now()), coalesce(to_timestamp($4), now() + interval '1 month'))
+     where id = $1 and workspace_id = $2 returning title, published_slug, artifact_html`,
+    [conversation_id, workspace_id, subId, periodEnd ?? null],
+  );
+  if (!r.rowCount) return { ignored: "hospedagem_app_inexistente" };
+  const c = r.rows[0];
+  if (!c.published_slug && c.artifact_html) {
+    const slug = `${slugify(c.title)}-${randomUUID().slice(0, 6)}`;
+    await d.pool.query(
+      "update conversations set published_slug = $2, published_html = artifact_html, published_version = artifact_version, published_at = now() where id = $1",
+      [conversation_id, slug],
+    );
+  }
+  await audit(d.pool, workspace_id, null, "hosting.paid", c.title, { invoice: invoice.id });
+  return { hosting: conversation_id };
 }

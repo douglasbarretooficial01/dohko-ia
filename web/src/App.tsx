@@ -68,8 +68,14 @@ export function App() {
       .finally(() => setLoading(false));
     const p = new URLSearchParams(location.search).get("pagamento");
     if (p) {
-      flash(p === "sucesso" ? "Pagamento aprovado! Seus créditos entram em instantes." : "Pagamento cancelado.");
-      history.replaceState(null, "", "/");
+      flash(
+        p === "sucesso"
+          ? "Pagamento aprovado! Seus créditos entram em instantes."
+          : p === "hospedagem"
+            ? "Pagamento aprovado! Seu app entra no ar em instantes."
+            : "Pagamento cancelado.",
+      );
+      history.replaceState(null, "", location.pathname);
     }
   }, [flash]);
 

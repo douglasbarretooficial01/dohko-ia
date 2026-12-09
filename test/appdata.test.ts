@@ -1,6 +1,7 @@
 import vm from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { CONFIG } from "../src/credits/config.js";
 import { CreditEngine } from "../src/credits/engine.js";
 import { PostgresRepo } from "../src/credits/pg-repo.js";
 import { migrate } from "../src/db/migrate.js";
@@ -10,6 +11,9 @@ import { MockProvider } from "../src/llm/provider.js";
 import { toCsv } from "../src/routes/appdata.js";
 import { pixPayload } from "../src/sdk/pix.js";
 import { injectSdk, sdkSource, sdkTags } from "../src/sdk/source.js";
+
+// estes testes publicam apps sem tratar da cobrança: hospedagem grátis (a paga é testada em skills-downloads.test.ts)
+CONFIG.hostingMonthlyBRL = 0;
 
 describe("Pix copia e cola", () => {
   it("bate com o exemplo do manual do Banco Central (CRC incluso)", () => {

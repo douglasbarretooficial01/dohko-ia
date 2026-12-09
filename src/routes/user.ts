@@ -4,7 +4,9 @@ import type pg from "pg";
 import { z } from "zod";
 import { hashPassword, hashToken, issuedBefore, newToken, signSession, verifyPassword, verifySession, type Session } from "../auth.js";
 import { LogMailer, resetEmail, type Mailer } from "../mail.js";
-import { changePlan, createPlanCheckout, createPortal, createTopupCheckout, type BillingDeps } from "../billing/stripe.js";
+import { cancelHosting, changePlan, createHostingCheckout, createPlanCheckout, createPortal, createTopupCheckout, type BillingDeps } from "../billing/stripe.js";
+import { hostingActive } from "../hosting.js";
+import { pushToGithub } from "../github.js";
 import { PLANS } from "../credits/config.js";
 import type { CreditEngine } from "../credits/engine.js";
 import { InsufficientCreditsError } from "../credits/engine.js";
@@ -62,6 +64,8 @@ export interface UserRoutesDeps {
   configStatus?: () => StatusItem[];
   /** Modelos de geração de imagem (padrão: DEFAULT_IMAGE_MODELS). */
   imageCatalog?: ImageCatalog;
+  /** fetch usado para falar com o GitHub (padrão: fetch global). */
+  githubFetch?: typeof fetch;
 }
 
 /** Créditos que a pessoa usou no mês corrente (horário de Brasília). */
@@ -507,6 +511,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       expert: c.expert_id ? (await pool.query("select id, name, emoji, description from experts where id = $1", [c.expert_id])).rows[0] ?? null : null,
       skillIds: c.skill_ids ?? [],
       download: c.kind === "build" ? await downloadInfo(c) : null,
+      github: c.kind === "build" ? await githubInfo(c) : null,
+      hosting: c.kind === "build" ? hostingInfo(c) : null,
       messages: m.rows.map((r) => ({ ...r, attachments: byMsg.get(r.id) ?? [] })),
     };
   });
@@ -1186,6 +1192,8 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     const { id } = z.object({ id: z.string() }).parse(req.params);
     const c = await loadConv(req, id);
     if (c.kind !== "build" || !c.artifact_html) throw err(400, "NADA_PARA_PUBLICAR");
+    // hospedagem paga: sem assinatura ativa, o front leva para o checkout (POST /hosting/checkout)
+    if (!hostingActive(c)) throw err(402, "HOSPEDAGEM_NECESSARIA");
     const slug = c.published_slug ?? `${slugify(c.title)}-${randomUUID().slice(0, 6)}`;
     await pool.query(
       "update conversations set published_slug = $2, published_html = artifact_html, published_version = artifact_version, published_at = now() where id = $1",
@@ -1215,16 +1223,48 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     return { price, unlocked: price === 0 || (c.artifact_version > 0 && (await downloadUnlocked(c.id, c.artifact_version))) };
   }
 
+  function hostingInfo(c: any) {
+    return {
+      priceBRL: CONFIG.hostingMonthlyBRL,
+      active: hostingActive(c),
+      until: CONFIG.hostingMonthlyBRL > 0 ? (c.hosting_paid_until ?? null) : null,
+      renews: !!c.hosting_subscription_id && !c.hosting_canceled,
+      // app publicado antes da cobrança: período de cortesia, ainda sem assinatura
+      trial: CONFIG.hostingMonthlyBRL > 0 && !c.hosting_subscription_id && !!c.hosting_paid_until,
+    };
+  }
+
+  app.post("/api/conversations/:id/hosting/checkout", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const c = await loadConv(req, id);
+    if (c.kind !== "build" || !c.artifact_html) throw err(400, "NADA_PARA_PUBLICAR");
+    return { url: await createHostingCheckout(d.billing(), req.session!.wid, id, c.title) };
+  });
+
+  app.delete("/api/conversations/:id/hosting", async (req) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const c = await loadConv(req, id);
+    if (!c.hosting_subscription_id || c.hosting_canceled) throw err(400, "SEM_HOSPEDAGEM_ATIVA");
+    await cancelHosting(d.billing(), c.hosting_subscription_id);
+    await pool.query("update conversations set hosting_canceled = true where id = $1", [id]);
+    await audit(pool, req.session!.wid, req.session!.uid, "hosting.cancel", c.title);
+    return { ok: true, until: c.hosting_paid_until };
+  });
+
   app.get("/api/apps", async (req) => {
     const r = await pool.query(
       `select c.id, c.title, c.published_slug as slug, c.published_version, c.artifact_version, c.published_at, c.updated_at,
+              c.hosting_paid_until, c.hosting_subscription_id, c.hosting_canceled,
               (select count(*)::int from app_records r where r.conversation_id = c.id and r.env = 'live') as records
        from conversations c
        where c.workspace_id = $1 and c.user_id = $2 and c.kind = 'build' and c.published_slug is not null
        order by c.published_at desc`,
       [req.session!.wid, req.session!.uid],
     );
-    return r.rows.map((x) => ({
+    return {
+      hostingPriceBRL: CONFIG.hostingMonthlyBRL,
+      apps: r.rows.map((x) => ({
+      ...hostingInfoFields(x),
       id: x.id,
       title: x.title,
       slug: x.slug,
@@ -1233,7 +1273,89 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
       currentVersion: x.artifact_version,
       publishedAt: x.published_at,
       records: x.records,
-    }));
+    })),
+    };
+  });
+  const hostingInfoFields = (x: any) => {
+    const h = hostingInfo(x);
+    return { hostingActive: h.active, hostingUntil: h.until, hostingRenews: h.renews, hostingTrial: h.trial };
+  };
+
+  // ---------- Envio do código para o GitHub (pago por versão, como o download) ----------
+  const githubUnlocked = async (convId: string, version: number) =>
+    !!(await pool.query("select 1 from app_github_exports where conversation_id = $1 and version = $2", [convId, version])).rowCount;
+
+  async function githubInfo(c: any) {
+    const price = CONFIG.githubCredits;
+    const last = (await pool.query("select repo from app_github_exports where conversation_id = $1 order by created_at desc limit 1", [c.id])).rows[0];
+    return { price, unlocked: price === 0 || (c.artifact_version > 0 && (await githubUnlocked(c.id, c.artifact_version))), lastRepo: last?.repo ?? null };
+  }
+
+  app.post("/api/conversations/:id/github", async (req, reply) => {
+    const { id } = z.object({ id: z.string() }).parse(req.params);
+    const b = z
+      .object({
+        token: z.string().trim().min(20).max(255).regex(/^[A-Za-z0-9_]+$/),
+        repo: z.string().trim().max(140).regex(/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/),
+        branch: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9._\/-]+$/).refine((v) => !v.includes("..")).default("main"),
+        path: z.string().trim().min(1).max(200).regex(/^[A-Za-z0-9._\/-]+$/).refine((v) => !v.includes("..") && !v.startsWith("/")).default("index.html"),
+      })
+      .parse(req.body);
+    const { wid, uid } = req.session!;
+    const c = await loadConv(req, id);
+    if (c.kind !== "build" || !c.artifact_html || !c.artifact_version) throw err(400, "NADA_PARA_ENVIAR");
+    const version: number = c.artifact_version;
+    const price = CONFIG.githubCredits;
+    const paid = price === 0 || (await githubUnlocked(id, version));
+    const actionId = `gh_${id}_v${version}`;
+    if (!paid) {
+      const ws = await pool.query(
+        "select w.plan_id, m.monthly_credit_limit from workspaces w join memberships m on m.workspace_id = w.id where w.id = $1 and m.user_id = $2",
+        [wid, uid],
+      );
+      const limit = isBusinessPlan(ws.rows[0]?.plan_id) ? (ws.rows[0].monthly_credit_limit as number | null) : null;
+      if (limit != null) {
+        const used = Number((await pool.query(MONTH_USAGE_SQL, [wid, uid])).rows[0].used);
+        if (used + price > limit) return reply.code(402).send({ error: "LIMITE_DO_MEMBRO", limit, used: Math.round(used * 100) / 100, needed: price });
+      }
+      // reserva antes de enviar; se o GitHub recusar, devolve tudo
+      try {
+        await engine.reserve(wid, actionId, "build", price, true);
+      } catch (e) {
+        if (!(e instanceof InsufficientCreditsError)) throw e;
+        return reply.code(402).send({ error: "SALDO_INSUFICIENTE", needed: price, available: e.available });
+      }
+    }
+    let commitUrl: string | null;
+    try {
+      ({ commitUrl } = await pushToGithub(d.githubFetch ?? fetch, {
+        token: b.token,
+        repo: b.repo,
+        branch: b.branch,
+        path: b.path,
+        content: c.artifact_html,
+        message: `Dohko IA: ${c.title.slice(0, 80)} (versão ${version})`,
+      }));
+    } catch (e) {
+      if (!paid) await engine.release(wid, actionId);
+      throw e;
+    }
+    let charged = 0;
+    if (!paid) {
+      charged = (await engine.settleFixed(wid, actionId, price)).charged;
+      await pool.query(
+        `insert into action_usage (action_id, workspace_id, mode, task_type, input_tokens, output_tokens, tool_cost_usd, real_cost_brl, credits, writeoff, user_id)
+         values ($1,$2,'build','github',0,0,0,0,$3,0,$4) on conflict (action_id) do nothing`,
+        [actionId, wid, charged, uid],
+      );
+    }
+    await pool.query(
+      `insert into app_github_exports (conversation_id, version, workspace_id, user_id, credits, repo, commit_url) values ($1,$2,$3,$4,$5,$6,$7)
+       on conflict (conversation_id, version) do update set repo = excluded.repo, commit_url = excluded.commit_url, created_at = now()`,
+      [id, version, wid, uid, charged, b.repo, commitUrl],
+    );
+    await audit(pool, wid, uid, "app.github", c.title, { version, repo: b.repo, credits: charged });
+    return { ok: true, commitUrl, version, charged, balance: await engine.balance(wid) };
   });
 
   app.post("/api/conversations/:id/download", async (req, reply) => {
