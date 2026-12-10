@@ -132,7 +132,10 @@ a { color: var(--action); }
 .sidebar {
   background: var(--dk-side-bg); color: var(--dk-side-text); display: flex; flex-direction: column;
   padding: 16px 12px; gap: 14px; min-height: 0;
+  /* em tela baixa a barra inteira rola, para o histórico nunca sumir */
+  overflow-y: auto;
 }
+.sidebar > :not(.conv-list) { flex-shrink: 0; }
 .sidebar .brand { padding: 2px 6px 4px; color: var(--dk-card); }
 .sidebar .muted { color: var(--dk-side-dim); }
 .sidebar .link { color: var(--dk-side-dim); }
@@ -148,7 +151,8 @@ a { color: var(--action); }
 .side-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dk-side-active) 55%, transparent); }
 .more-link { width: 100%; background: none; border: 0; font: inherit; color: var(--dk-side-dim); text-align: left; min-height: 34px; }
 .more-link:hover { color: var(--dk-card); }
-.conv-list { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-color: color-mix(in srgb, var(--dk-side-text) 30%, transparent) transparent; }
+/* histórico de conversas: sempre com espaço próprio (antes encolhia até sobrar só os especialistas) */
+.conv-list { flex: 1; min-height: min(300px, 42vh); overflow-y: auto; margin: 0 -4px; padding: 0 4px; scrollbar-color: color-mix(in srgb, var(--dk-side-text) 30%, transparent) transparent; }
 .section { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--dk-side-dim); padding: 14px 10px 6px; }
 .conv { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 12px; cursor: pointer; color: var(--dk-side-text); }
 .conv:has(> .conv-main) { padding: 0 6px 0 0; }
@@ -168,6 +172,12 @@ a { color: var(--action); }
 .plan-pill { font-size: 11px; font-weight: 500; background: var(--nx-sel); color: var(--nx-sel-txt); padding: 2px 10px; border-radius: 8px; }
 .credit-total { font-size: 28px; font-weight: 700; color: var(--dk-title); font-variant-numeric: tabular-nums; }
 .credit-rows { display: grid; gap: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-height: 800px) {
+  /* tela baixa: cartão de créditos compacto para sobrar espaço para o histórico */
+  .credit-card { padding: 12px; gap: 6px; }
+  .credit-total { font-size: 22px; }
+  .credit-rows { display: none; }
+}
 .user-row { display: flex; align-items: center; gap: 10px; padding: 4px 6px; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--nx-cont); color: var(--nx-cont-txt); display: grid; place-items: center; font-weight: 600; flex-shrink: 0; }
 .user-actions { display: flex; gap: 2px; }
