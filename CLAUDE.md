@@ -56,7 +56,9 @@ src/
                        DOHKO_IMAGE_MODELS. A imagem vira attachment (kind "image") da resposta; action_usage com task_type
                        "image:<modelo>" e tool_cost_usd = custo real. Nunca aceitar SVG de volta (decodeImage só png/jpeg/webp).
   billing/stripe.ts    checkout, recarga, webhooks
-  uploads.ts           extração de PDF/DOCX/XLSX/CSV/texto e imagens
+  uploads.ts           extração de PDF/DOCX/XLSX/CSV/texto e imagens. PDF escaneado (sem texto) no chat: as páginas (até MAX_PDF_PAGES)
+                       viram JPEG em attachments.pages e vão ao modelo como imagens (na base de conhecimento continua PDF_SEM_TEXTO).
+                       Foto acima de 5 MB é reduzida para JPEG (@napi-rs/canvas) em vez de recusada.
   config-status.ts     checklist "pronto para vender" (GET /api/admin/status, nunca devolve valores de chaves)
   mail.ts              e-mail transacional (Resend) ou log em desenvolvimento
   jobs.ts              expiração de créditos e reservas órfãs (15 min)
@@ -109,4 +111,4 @@ Histórico completo e próximos passos combinados: `docs/HANDOFF.md`.
 1. **Chaves de IA** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e/ou `OPENROUTER_API_KEY`): sem nenhuma o app fica em modo simulado. No Mac ainda estão vazias.
 2. **Publicar online** em shioncorp.com.br numa VPS existente (subdomínio e VPS a confirmar). A VPS `dohko` roda VoIP: conferir portas 80/443 antes; nunca mexer no firewall dela.
 3. Stripe (chaves e webhook), Resend, login corporativo: pelo `scripts/configurar.sh`.
-4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → ~~correção automática grátis de erros da prévia~~ (feito) → ~~busca na web no chat~~ (feita) → ~~geração de imagens no chat~~ (feita) → WhatsApp como canal, OCR.
+4. Produto, nesta ordem: ~~modelos de negócio brasileiros no construtor~~ (feito) → ~~correção automática grátis de erros da prévia~~ (feito) → ~~busca na web no chat~~ (feita) → ~~geração de imagens no chat~~ (feita) → ~~PDF escaneado no chat~~ (feito, lido pelo modelo de visão) → WhatsApp como canal.

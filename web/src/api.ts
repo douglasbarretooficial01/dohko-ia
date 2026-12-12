@@ -169,6 +169,8 @@ export interface UploadedFile extends AttachmentRef {
   size: number;
   chars: number;
   truncated: boolean;
+  /** PDF escaneado: páginas lidas como imagem */
+  pages?: number;
 }
 export interface Message {
   id: string;
