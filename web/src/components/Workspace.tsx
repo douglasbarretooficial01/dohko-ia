@@ -211,11 +211,12 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
     if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
   };
 
+  // colar qualquer arquivo anexa (antes só imagem: um PDF copiado do Finder/Explorer colava só o nome dele como texto)
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const imgs = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
-    if (imgs.length) {
+    const pasted = Array.from(e.clipboardData.files);
+    if (pasted.length) {
       e.preventDefault();
-      addFiles(imgs);
+      addFiles(pasted);
     }
   };
 
