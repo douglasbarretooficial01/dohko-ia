@@ -83,6 +83,8 @@ interface AttachmentRow {
   kind: "text" | "image";
   text_content: string | null;
   data: Buffer | null;
+  /** PDF escaneado: páginas em JPEG */
+  pages?: Buffer[] | null;
   truncated: boolean;
   message_id?: string | null;
 }
@@ -600,6 +602,12 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
     const attText = attachments.filter((a) => a.kind === "text").map(attachmentBlock).join("");
     const images = attachments.filter((a) => a.kind === "image");
+    // PDF escaneado: avisa o modelo e manda cada página como imagem
+    const scanNote = images
+      .filter((a) => a.pages?.length)
+      .map((a) => `\n\n[arquivo "${a.name.replace(/"/g, "'")}": PDF escaneado, ${a.pages!.length} página(s) enviadas como imagem a seguir${a.truncated ? ", só as primeiras" : ""}; leia o texto delas]`)
+      .join("");
+    const imageUrls = images.flatMap((a) => (a.pages?.length ? a.pages.map((p) => `data:image/jpeg;base64,${p.toString("base64")}`) : [`data:${a.mime};base64,${a.data!.toString("base64")}`]));
     const historyChars = history.reduce((s, m) => s + (m.content as string).length, 0) + attText.length;
 
     const expert = conv.expert_id ? await loadExpertContext(pool, conv.expert_id) : null;
@@ -629,12 +637,9 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     const system = web ? `${withSkills}\n\n${webSearchNote()}` : withSkills;
     // a pergunta anterior ficou sem resposta (falhou): vai junto com esta, para os papéis continuarem alternados
     const unanswered = history.at(-1)?.role === "user" ? (history.pop()!.content as string) : null;
-    const text = (unanswered ? `${unanswered}\n\n` : "") + content + attText;
-    const userContent: ChatMsg["content"] = images.length
-      ? [
-          { type: "text", text } as ContentPart,
-          ...images.map((a) => ({ type: "image_url", image_url: { url: `data:${a.mime};base64,${a.data!.toString("base64")}` } }) as ContentPart),
-        ]
+    const text = (unanswered ? `${unanswered}\n\n` : "") + content + attText + scanNote;
+    const userContent: ChatMsg["content"] = imageUrls.length
+      ? [{ type: "text", text } as ContentPart, ...imageUrls.map((url) => ({ type: "image_url", image_url: { url } }) as ContentPart)]
       : text;
     const messages: ChatMsg[] = [{ role: "system", content: system }, ...history, { role: "user", content: userContent }];
     // com busca na web, os resultados entram como tokens de entrada e a busca tem custo próprio
@@ -651,7 +656,7 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
   const loadPending = async (req: FastifyRequest, ids: string[]) => {
     if (!ids.length) return [] as AttachmentRow[];
     const r = await pool.query(
-      `select id, name, mime, kind, text_content, data, truncated from attachments
+      `select id, name, mime, kind, text_content, data, pages, truncated from attachments
        where id = any($1) and workspace_id = $2 and user_id = $3 and message_id is null`,
       [ids, req.session!.wid, req.session!.uid],
     );
@@ -1160,18 +1165,22 @@ export async function userRoutes(app: FastifyInstance, d: UserRoutesDeps) {
     }
     let ex;
     try {
-      ex = await extract(buf, file.filename, file.mimetype);
+      ex = await extract(buf, file.filename, file.mimetype, { scannedPdfAsImages: true });
     } catch (e) {
       if (e instanceof UploadError) throw err(e.statusCode, e.message);
       throw e;
     }
     const id = `att_${randomUUID()}`;
+    // imagem: a original ou a versão reduzida; PDF escaneado: data = primeira página (miniatura), pages = todas
+    const data = ex.kind === "image" ? (ex.data ?? buf) : null;
     await pool.query(
-      `insert into attachments (id, workspace_id, user_id, name, mime, kind, size_bytes, text_content, data, truncated)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-      [id, req.session!.wid, req.session!.uid, file.filename.slice(0, 200), ex.mime, ex.kind, buf.length, ex.text, ex.kind === "image" ? buf : null, ex.truncated],
+      `insert into attachments (id, workspace_id, user_id, name, mime, kind, size_bytes, text_content, data, pages, truncated)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [id, req.session!.wid, req.session!.uid, file.filename.slice(0, 200), ex.mime, ex.kind, buf.length, ex.text, data, ex.pages ?? null, ex.truncated],
     );
-    return reply.code(201).send({ id, name: file.filename, kind: ex.kind, size: buf.length, chars: ex.text?.length ?? 0, truncated: ex.truncated });
+    return reply
+      .code(201)
+      .send({ id, name: file.filename, kind: ex.kind, size: buf.length, chars: ex.text?.length ?? 0, truncated: ex.truncated, pages: ex.pages?.length ?? 0 });
   });
 
   app.get("/api/attachments/:id", async (req, reply) => {

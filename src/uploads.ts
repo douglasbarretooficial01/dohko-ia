@@ -6,6 +6,10 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_TEXT_CHARS = 120_000;
 /** Estimativa de tokens por imagem (para a reserva de créditos). */
 export const IMAGE_TOKENS = 1_200;
+/** PDF escaneado (sem texto): páginas enviadas ao modelo como imagem, no máximo estas. */
+export const MAX_PDF_PAGES = 10;
+/** Largura de cada página renderizada (~150 dpi numa folha A4: legível para o modelo ler o texto). */
+const PDF_PAGE_WIDTH = 1240;
 
 const TEXT_EXT = new Set([".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".js", ".ts", ".py", ".sql", ".log", ".yaml", ".yml"]);
 const IMAGE_MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
@@ -15,6 +19,15 @@ export interface Extracted {
   mime: string;
   text: string | null;
   truncated: boolean;
+  /** Imagem a guardar no lugar do arquivo enviado (foto grande reduzida; PDF escaneado: a primeira página). */
+  data?: Buffer;
+  /** PDF escaneado: cada página como JPEG. */
+  pages?: Buffer[];
+}
+
+export interface ExtractOptions {
+  /** PDF sem texto vira imagens das páginas (chat); sem isso responde PDF_SEM_TEXTO (base de conhecimento precisa de texto). */
+  scannedPdfAsImages?: boolean;
 }
 
 export class UploadError extends Error {
@@ -31,27 +44,38 @@ function clip(text: string) {
 }
 
 /** Identifica o arquivo e extrai o texto (ou mantém a imagem) para enviar ao modelo. */
-export async function extract(buf: Buffer, filename: string, mime: string): Promise<Extracted> {
+export async function extract(buf: Buffer, filename: string, mime: string, opts: ExtractOptions = {}): Promise<Extracted> {
   const ext = extname(filename).toLowerCase();
   if (buf.length > MAX_FILE_BYTES) throw new UploadError("ARQUIVO_MAIOR_QUE_25MB", 413);
 
   if (IMAGE_MIME[ext] || mime.startsWith("image/")) {
     const m = IMAGE_MIME[ext] ?? mime;
     if (!Object.values(IMAGE_MIME).includes(m)) throw new UploadError("FORMATO_DE_IMAGEM_NAO_SUPORTADO");
-    if (buf.length > MAX_IMAGE_BYTES) throw new UploadError("IMAGEM_MAIOR_QUE_5MB", 413);
+    if (buf.length > MAX_IMAGE_BYTES) {
+      // foto de celular passa fácil de 5 MB: reduz para JPEG em vez de recusar (GIF não tem como reduzir sem perder a animação)
+      const small = m === "image/gif" ? null : await shrinkImage(buf);
+      if (!small || small.length > MAX_IMAGE_BYTES) throw new UploadError("IMAGEM_MAIOR_QUE_5MB", 413);
+      return { kind: "image", mime: "image/jpeg", text: null, truncated: false, data: small };
+    }
     return { kind: "image", mime: m, text: null, truncated: false };
   }
 
   if (ext === ".pdf" || mime === "application/pdf") {
     const { extractText, getDocumentProxy } = await import("unpdf");
     let text: string;
+    let numPages: number;
     try {
       const pdf = await getDocumentProxy(new Uint8Array(buf));
+      numPages = pdf.numPages;
       text = (await extractText(pdf, { mergePages: true })).text as string;
     } catch {
       throw new UploadError("PDF_ILEGIVEL", 422);
     }
-    if (!text.trim()) throw new UploadError("PDF_SEM_TEXTO (provavelmente escaneado: envie como imagem)", 422);
+    if (!text.trim()) {
+      if (!opts.scannedPdfAsImages) throw new UploadError("PDF_SEM_TEXTO (provavelmente escaneado: envie como imagem)", 422);
+      const pages = await renderPdfPages(buf, Math.min(numPages, MAX_PDF_PAGES));
+      return { kind: "image", mime: "image/jpeg", text: null, truncated: numPages > MAX_PDF_PAGES, data: pages[0], pages };
+    }
     return { kind: "text", mime: "application/pdf", ...clip(text) };
   }
 
@@ -76,6 +100,50 @@ export async function extract(buf: Buffer, filename: string, mime: string): Prom
   }
 
   throw new UploadError("FORMATO_NAO_SUPORTADO (use PDF, DOCX, XLSX, CSV, TXT, MD, JSON ou imagem)");
+}
+
+/** Renderiza as primeiras páginas do PDF como JPEG, para o modelo ler um documento escaneado. */
+async function renderPdfPages(buf: Buffer, count: number): Promise<Buffer[]> {
+  const { renderPageAsImage } = await import("unpdf");
+  const pages: Buffer[] = [];
+  try {
+    for (let n = 1; n <= count; n++) {
+      // cópia a cada página: o PDF.js pode transferir (e esvaziar) o buffer recebido
+      const jpg = await renderPageAsImage(new Uint8Array(buf), n, {
+        canvasImport: () => import("@napi-rs/canvas"),
+        width: PDF_PAGE_WIDTH,
+        format: "jpeg",
+        quality: 0.8,
+      });
+      pages.push(Buffer.from(jpg));
+    }
+  } catch {
+    throw new UploadError("PDF_ILEGIVEL", 422);
+  }
+  if (pages.some((p) => p.length > MAX_IMAGE_BYTES)) throw new UploadError("IMAGEM_MAIOR_QUE_5MB", 413);
+  return pages;
+}
+
+/** Lado maior da foto reduzida (os modelos de visão reduzem para menos que isso de qualquer forma). */
+const MAX_IMAGE_SIDE = 2048;
+
+/** Reduz uma foto grande para JPEG; null se não der para ler a imagem. */
+async function shrinkImage(buf: Buffer): Promise<Buffer | null> {
+  try {
+    const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+    const img = await loadImage(buf);
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.width, img.height));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+    const canvas = createCanvas(w, h);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; // PNG com transparência: fundo branco no JPEG
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    return await canvas.encode("jpeg", 85);
+  } catch {
+    return null;
+  }
 }
 
 /** Converte cada aba da planilha em linhas separadas por " | " (valores calculados, não fórmulas). */

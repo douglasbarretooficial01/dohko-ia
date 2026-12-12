@@ -28,11 +28,19 @@ interface Props {
 type PendingFile = (UploadedFile & { uploading?: false }) | { id: string; name: string; kind: "text" | "image"; uploading: true; preview?: string };
 
 const ACCEPT = ".pdf,.docx,.xlsx,.csv,.tsv,.txt,.md,.json,.xml,.html,.png,.jpg,.jpeg,.webp,.gif";
+const MAX_FILES = 5;
 const UPLOAD_ERRORS: Record<string, string> = {
   ARQUIVO_MAIOR_QUE_25MB: "passa de 25 MB",
-  IMAGEM_MAIOR_QUE_5MB: "imagem passa de 5 MB",
-  PDF_ILEGIVEL: "PDF ilegível",
+  IMAGEM_MAIOR_QUE_5MB: "imagem passa de 5 MB mesmo reduzida",
+  PDF_ILEGIVEL: "PDF ilegível ou protegido por senha",
+  PDF_SEM_TEXTO: "o PDF não tem texto (provavelmente escaneado); envie as páginas como imagem",
   DOCX_ILEGIVEL: "arquivo Word ilegível",
+  XLSX_ILEGIVEL: "planilha ilegível",
+  PLANILHA_VAZIA: "a planilha está vazia",
+  ARQUIVO_NAO_E_TEXTO: "o arquivo não é texto",
+  ARQUIVO_AUSENTE: "o arquivo não chegou; tente de novo",
+  FORMATO_DE_IMAGEM_NAO_SUPORTADO: "formato de imagem não suportado (use PNG, JPG, WEBP ou GIF)",
+  FORMATO_NAO_SUPORTADO: "formato não suportado (use PDF, Word, Excel, CSV, texto ou imagem)",
 };
 
 interface LiveMessage extends Message {
@@ -73,7 +81,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   // construtor de apps não gera imagens; servidor sem catálogo de imagens também não
   const imageChoice = imageChoiceFor(isBuildConv ? { ...imagePrefs, image: "off" } : imagePrefs, models.images);
   const [estimate, setEstimate] = useState<{ label: string; expected: number; reason: string; webSearch: boolean; image: boolean } | null>(null);
-  const [notice, setNotice] = useState<{ kind: "credits" | "error"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ kind: "credits" | "error" | "warn"; text: string } | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [published, setPublished] = useState<Published | null>(null);
@@ -176,7 +184,10 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
   }, [input, model, conv, convId, readyKey, webMode, isBuildConv, imageChoice.image, imageChoice.imageModel, imageChoice.aspectRatio]);
 
   const addFiles = async (list: FileList | File[]) => {
-    const arr = Array.from(list).slice(0, Math.max(0, 5 - files.length));
+    const all = Array.from(list);
+    const arr = all.slice(0, Math.max(0, MAX_FILES - files.length));
+    // antes os arquivos além do limite sumiam sem aviso
+    if (arr.length < all.length) setNotice({ kind: "warn", text: `Cada mensagem aceita até ${MAX_FILES} anexos; ${all.length - arr.length} ficaram de fora.` });
     for (const file of arr) {
       const tempId = `up-${Math.random().toString(36).slice(2)}`;
       const isImg = file.type.startsWith("image/");
@@ -184,6 +195,8 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
       try {
         const up = await api.upload(file);
         setFiles((fs) => fs.map((f) => (f.id === tempId ? up : f)));
+        if (up.pages && up.truncated)
+          setNotice({ kind: "warn", text: `"${file.name}" é um PDF escaneado: vou ler as ${up.pages} primeiras páginas como imagem. Para o resto, envie outro PDF com as demais páginas.` });
       } catch (e) {
         setFiles((fs) => fs.filter((f) => f.id !== tempId));
         const code = e instanceof ApiError ? e.code.split(" ")[0] : "";
@@ -510,7 +523,7 @@ export function Workspace({ convId, active = true, models, onBalance, onTitle, o
           autoFocus
         />
         <div className="composer-bar">
-          <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= 5} aria-label="Anexar arquivo">
+          <button className="attach-btn" onClick={() => fileRef.current?.click()} title="Anexar PDF, Word, planilha CSV, texto ou imagem" disabled={files.length >= MAX_FILES} aria-label="Anexar arquivo">
             <Icon name="paperclip" size="md" />
           </button>
           <SkillsMenu convId={convId} kind={isBuildConv ? "build" : "chat"} skillIds={skillIds} onChange={setSkillIds} />

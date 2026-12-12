@@ -1,3 +1,5 @@
+import { createCanvas } from "@napi-rs/canvas";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -9,7 +11,7 @@ import { migrate } from "../src/db/migrate.js";
 import { createPool } from "../src/db/pool.js";
 import { ModelCatalog } from "../src/llm/models.js";
 import { MockProvider, msgText, type ChatMsg, type LLMProvider } from "../src/llm/provider.js";
-import { extract, slugify } from "../src/uploads.js";
+import { extract, MAX_IMAGE_BYTES, slugify } from "../src/uploads.js";
 
 // estes testes publicam apps sem tratar da cobrança: hospedagem grátis (a paga é testada em skills-downloads.test.ts)
 CONFIG.hostingMonthlyBRL = 0;
@@ -40,6 +42,32 @@ describe("extração de arquivos", () => {
     expect(t).toContain("Outubro | 120000 | 52");
     expect(t).toContain("## Aba: Custos");
     await expect(extract(Buffer.from("PK\u0003\u0004lixo"), "x.xlsx", "")).rejects.toThrow(/XLSX_ILEGIVEL/);
+  });
+
+  it("PDF escaneado (sem texto): no chat vira imagens das páginas; na base de conhecimento continua recusado", async () => {
+    const ex = await extract(fx("escaneado.pdf"), "ConsultaOptantes (8).pdf", "application/pdf", { scannedPdfAsImages: true });
+    expect(ex).toMatchObject({ kind: "image", mime: "image/jpeg", text: null, truncated: false });
+    expect(ex.pages).toHaveLength(2);
+    for (const p of ex.pages!) expect(p.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff])); // JPEG
+    expect(ex.data).toBe(ex.pages![0]);
+    await expect(extract(fx("escaneado.pdf"), "x.pdf", "application/pdf")).rejects.toThrow(/PDF_SEM_TEXTO/);
+    // PDF com texto continua indo como texto
+    expect((await extract(fx("relatorio.pdf"), "relatorio.pdf", "application/pdf", { scannedPdfAsImages: true })).kind).toBe("text");
+  });
+
+  it("foto acima de 5 MB é reduzida para JPEG em vez de recusada", async () => {
+    const c = createCanvas(2600, 2000);
+    const g = c.getContext("2d");
+    const px = g.createImageData(2600, 2000);
+    px.data.set(randomBytes(px.data.length)); // ruído: PNG não comprime
+    for (let i = 3; i < px.data.length; i += 4) px.data[i] = 255;
+    g.putImageData(px, 0, 0);
+    const big = c.toBuffer("image/png");
+    expect(big.length).toBeGreaterThan(MAX_IMAGE_BYTES);
+    const ex = await extract(big, "foto.png", "image/png");
+    expect(ex).toMatchObject({ kind: "image", mime: "image/jpeg" });
+    expect(ex.data!.length).toBeLessThanOrEqual(MAX_IMAGE_BYTES);
+    expect(ex.data!.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
   });
 
   it("recusa formato desconhecido e corta texto gigante", async () => {
@@ -175,6 +203,23 @@ describe.skipIf(!DB)("publicação, anexos e painel", () => {
     const hist = lastMessages.map(msgText).join("\n");
     expect(hist).toContain("faturamento de R$ 120.000");
     expect(hist).toContain("[imagem enviada antes: logo.png]");
+  });
+
+  it("PDF escaneado no chat: o modelo recebe cada página como imagem e um aviso no texto", async () => {
+    const ana = as("ana");
+    const up = await ana.upload("ConsultaOptantes (8).pdf", fx("escaneado.pdf"), "application/pdf");
+    expect(up.statusCode).toBe(201);
+    expect(up.json()).toMatchObject({ kind: "image", pages: 2, truncated: false });
+    // miniatura: a primeira página
+    expect((await ana.call("GET", `/api/attachments/${up.json().id}`)).headers["content-type"]).toBe("image/jpeg");
+
+    const chat = (await ana.call("POST", "/api/conversations", { kind: "chat" })).json().id;
+    await ana.call("POST", `/api/conversations/${chat}/messages`, { content: "Sou optante?", attachmentIds: [up.json().id] });
+    const user = lastMessages.at(-1)!;
+    const imgs = (user.content as any[]).filter((p) => p.type === "image_url");
+    expect(imgs).toHaveLength(2);
+    expect(imgs.every((p) => p.image_url.url.startsWith("data:image/jpeg;base64,"))).toBe(true);
+    expect(msgText(user)).toContain("PDF escaneado, 2 página(s)");
   });
 
   it("anexo já usado ou de outra pessoa é recusado", async () => {
